@@ -97,8 +97,8 @@ tables using the supplied postgresql/setup.sql script against the appropriate
 database, then run:
 
 ~~~bash
-etlrelay validate examples/configuration/postgresql_batched_pipeline.yaml
-etlrelay run examples/configuration/postgresql_batched_pipeline.yaml
+etlrelay validate examples/configuration/postgresql/postgresql_batched_pipeline.yaml
+etlrelay run examples/configuration/postgresql/postgresql_batched_pipeline.yaml
 ~~~
 
 The source selects rows with a bound state parameter and requests batches
