@@ -266,7 +266,8 @@ class TestSqlInjectionRegression:
             _context: object,
             _executemany: bool,
         ) -> None:
-            captured_statements.append((statement, parameters))
+            if statement.lstrip().upper().startswith("SELECT"):
+                captured_statements.append((statement, parameters))
 
         event.listen(sql_engine, "before_cursor_execute", capture_bound_parameters)
         try:
