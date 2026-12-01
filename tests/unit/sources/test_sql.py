@@ -18,7 +18,7 @@ from etlrelay.sources.sql import SqlSource
 def make_engine_mock() -> MagicMock:
     """Create an Engine mock with a real SQLAlchemy SQLite dialect."""
     engine = MagicMock(spec=Engine)
-    setattr(engine, "dialect", sqlite.dialect())
+    engine.dialect = sqlite.dialect()
     return engine
 
 
