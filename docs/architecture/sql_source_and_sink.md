@@ -204,18 +204,54 @@ The application creates the engine and remains responsible for its lifecycle, in
 
 A typical application can share one engine between a source and a sink, including components in one pipeline, then dispose it once the pipeline and any verification queries are complete.
 
-`SqlSource` explicitly closes its SQLAlchemy result after row retrieval,
-including when result validation or iteration fails. Its connection is
-released on successful completion and failure.
-
-`SqlSink` releases its per-batch transaction resources when the
-transaction context exits.
-
-Neither component disposes a caller-supplied `Engine`.
-
 A configured pipeline instead uses the shared SQL engine factory.
 `PipelineBuilder.close()` is responsible for releasing the engines
 owned by that factory after the pipeline has finished.
+
+## Batching, cursor behavior, and memory
+
+`batch_size` is an opt-in row limit for each ETLRelay batch. It must be a
+positive integer. With the option omitted or set to `null`, `SqlSource` keeps
+the original behavior and materializes all rows from a non-empty query into
+one batch. When enabled, the source requests SQLAlchemy streaming and explicitly
+partitions the result into groups of at most the configured size. The last
+batch may be smaller.
+
+The driver investigation in [issue #168](https://github.com/apaquette/ETLRelay/issues/168)
+distinguishes the DBAPI cursor, result fetching, and application-level
+partitioning:
+
+| Backend and mode | Observed cursor/fetch behavior | What it establishes |
+|---|---|---|
+| SQLite | SQLAlchemy's SQLite dialect fetches incrementally; no server-side cursor is available. | Application partitions can be consumed incrementally. |
+| PostgreSQL default | Psycopg 3 uses a normal client-side cursor. | The driver may buffer the result client-side even when ETLRelay partitions rows into smaller batches. |
+| PostgreSQL with batching | SQLAlchemy streaming selects a named Psycopg 3 `ServerCursor`. | Server-side cursor use reduces client-side buffering for the tested configuration. |
+
+For the tested PostgreSQL setup, the 25-row experiment used explicit
+`Result.partitions(8)` calls and observed application groups of 8, 8, 8, and 1.
+Those group sizes demonstrate application partitioning, not DBAPI
+`fetchmany()` sizes. The PostgreSQL experiment inspected the named cursor type
+but did not instrument Psycopg's individual fetch calls. SQLite cursor
+instrumentation did record its `fetchmany()` behavior.
+
+SQLAlchemy's examined 2.1.6 and 2.1.8 textual-SQL paths do not automatically
+apply the `yield_per` result buffer to a textual result in the way the
+high-level connection option may suggest. ETLRelay therefore supplies the
+partition size explicitly rather than relying on an implicit
+`Result.partitions()` default.
+
+These findings do **not** establish a strict process-memory bound. Batching
+limits the number of rows held in each ETLRelay `Batch`; driver behavior,
+row widths, conversion overhead, and database query plans can require
+additional memory. A PostgreSQL server-side cursor does not prevent the
+database from using memory or temporary storage for sorting, aggregation,
+joins, or other operations. The investigation did not measure process or
+server memory. Do not interpret `batch_size` as keyset pagination, constant
+memory, or a guarantee that every database dialect streams server-side.
+
+When a batched iterator is not consumed to exhaustion, explicitly close it
+(or ensure its generator is closed) so the result and connection are released.
+The supplied SQLAlchemy engine remains owned by the application.
 
 ## Database support
 
@@ -323,7 +359,10 @@ SqlSource(
 )
 ```
 
-Do not interpolate untrusted values into SQL text. If a query needs a dynamic table name, column name, or sort order, bind parameters cannot provide it. Prefer fixed query text; otherwise construct the identifier from a trusted allowlist and use the appropriate database/dialect-aware SQLAlchemy API. `SqlSource` accepts caller-authored SQL text and is not a SQL parser, query-policy engine, or authorization boundary.
+Do not interpolate untrusted values into SQL text. If a query needs a dynamic table name, column name, or sort order, bind parameters cannot provide it. Prefer fixed query text; otherwise construct the identifier from a trusted allowlist and use the appropriate database/dialect-aware SQLAlchemy API. `SqlSource` applies the structural read-only policy described above; SQLGlot
+is not the authoritative database syntax validator, a SQL sanitizer, an
+injection detector, or a complete sandbox. Database authorization and the
+behavior of called functions remain the application's responsibility.
 
 `SqlSink` receives its destination table and optional schema separately and delegates table reflection/insert statement construction to SQLAlchemy. Do not treat this as validation of an arbitrary source query or as permission to pass uncontrolled identifiers into SQL text.
 
@@ -334,9 +373,10 @@ Do not interpolate untrusted values into SQL text. If a query needs a dynamic ta
 | Query returns no rows | Returns no batches | Not applicable |
 | Source yields no batches | The pipeline does not invoke the sink | An empty iterable performs no inserts |
 | Batch has zero rows but a schema | Query results do not generate this shape for an empty query | Skips the zero-row batch without inserting rows |
-| Non-empty result/batch | Returns one result batch | Inserts the batch rows if validation succeeds |
+| Non-empty query result | Returns one batch when batching is disabled; returns one or more batches when `batch_size` is enabled | Not applicable |
+| Non-empty input batch | Not applicable | Inserts the batch rows if validation succeeds |
 
-An empty iterable and a zero-row batch are distinct in the core pipeline. SQL source queries with no rows produce the former; a sink may also receive an explicitly constructed zero-row batch from another source.
+An empty iterable and a zero-row batch are distinct in the core pipeline. SQL source queries with no rows produce the former; a sink may also receive an explicitly constructed zero-row batch from another source. When batching is disabled, a non-empty query result produces one batch. When batching is enabled, it produces as many batches as needed, each no larger than `batch_size`.
 
 ## Append and transaction boundaries
 
@@ -344,31 +384,15 @@ An empty iterable and a zero-row batch are distinct in the core pipeline. SQL so
 
 Consequently, if a pipeline writes several batches and a later batch fails, earlier successfully committed batches remain in the destination. ETLRelay does not provide one transaction across an entire pipeline or a whole iterable of batches. A retry performed by an application may append rows again unless the application has separately designed an idempotency strategy; ETLRelay does not retry automatically.
 
-A successful batch commit is reported only after the transaction context
-exits successfully. Errors during execution or commit propagate to the
-caller without a successful-commit event.
-
-Zero-row batches are skipped before table reflection, column validation,
-or transaction creation. When `SqlSink` is called directly, an empty batch
-therefore does not establish or validate the destination schema.
-
-Pipeline-level schema validation remains separate and includes zero-row
-batches.
-
 A SQL sink batch is considered successfully committed only after
-SQLAlchemy's transaction context exits successfully.
-
-Commit-related errors propagate to the caller. ETLRelay does not emit a
-successful batch-commit event for a transaction whose commit fails.
+SQLAlchemy's transaction context exits successfully. Execution and commit
+errors propagate to the caller; a failed batch is rolled back by its
+transaction context, while previously committed batches remain committed.
 
 Zero-row batches are skipped before table reflection, column validation,
-or transaction creation.
-
-When `SqlSink` is called directly, a zero-row batch therefore does not
-validate the destination table or establish a destination schema.
-
-When called through `Pipeline`, zero-row batches still participate in
-the pipeline's separate output-schema compatibility checks.
+or transaction creation. A direct `SqlSink` call therefore does not validate
+the destination table for an empty batch. Through `Pipeline`, zero-row batches
+still participate in the pipeline's separate output-schema compatibility checks.
 
 ## Limitations and out-of-scope behavior
 
@@ -377,7 +401,7 @@ the pipeline's separate output-schema compatibility checks.
 - **No ORM integration:** SQLAlchemy ORM models and sessions are not part of these component contracts.
 - **No automatic retries:** connection, query, constraint, and write failures propagate to the caller.
 - **No pipeline-wide transaction:** transactions are scoped to individual non-empty sink batches.
-- **No database-specific bulk strategy or pagination guarantee:** a non-empty source query is materialized as one batch, so large query results may require significant memory.
+- **No universal memory bound:** the default source mode materializes the complete result in one batch. Batching bounds each ETLRelay batch, but driver buffering and database-side query execution can still consume additional memory. It is not keyset pagination or a guarantee of constant total memory.
 - **Limited dialect coverage:** SQLite and PostgreSQL have automated integration coverage as described above. Other configured SQLAlchemy dialects need independent verification.
 - **No automatic credential management or authorization layer:** the caller is responsible for configuring connections, managing secrets, and limiting database permissions.
 
@@ -393,8 +417,10 @@ literal connection URLs. `PipelineBuilder` resolves the configured
 component registrations and preflights required connection-variable
 references before invoking component factories.
 
-The v0.9.0 release retains these configuration properties and documents
-their validation, error-reporting, and resource-lifecycle contracts.
+YAML schema version 1 remains compatible. The SQL source accepts the optional
+`batch_size` and `schema` properties; the SQL sink remains append-only. The
+builder preflights environment-variable references before invoking component
+factories.
 
 Unlike the direct Python API, the configuration builder does not receive an `Engine` argument. It receives the name of an environment variable containing the SQLAlchemy connection URL. `PipelineBuilder` first resolves all component registrations and calls the shared `SqlEngineFactory.preflight()` for the referenced variable names. If a variable is missing or empty, building fails before SQL component factories, engine creation, or configured source/sink I/O.
 

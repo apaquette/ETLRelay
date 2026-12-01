@@ -68,7 +68,7 @@ are not independently verified by CI.
 
 ## CLI Quick Start
 
-Install ETLRelay v1.0.0 and inspect the available commands:
+Install ETLRelay v1.1.0 and inspect the available commands:
 
 ```bash
 python -m pip install etlrelay==1.1.0
@@ -140,12 +140,11 @@ For the changes introduced in each release, see the
 
 **Current release: `1.1.0` — SQL batching and PostgreSQL support**
 
-ETLRelay v1.1.0 retains the stable functionality and public contracts
-established in v1.0.0.
-
-The published v1.1.0 feature set covers synchronous local CSV/Parquet and
-SQLite pipelines, the three existing processors, YAML schema version `1`, and
-CLI execution. Public Python interfaces and documented behavior follow the
+ETLRelay v1.1.0 preserves the stable public contracts established in v1.0.0
+while adding opt-in SQL result batching, tested PostgreSQL source/sink support,
+and structural plus database-level read-only enforcement for supported SQL
+sources. YAML schema version `1` and existing defaults remain compatible.
+Public Python interfaces and documented behavior follow the
 [compatibility policy](https://apaquette.github.io/ETLRelay/1.1.0/compatibility/).
 
 The stable release retains the reviewed schema, exception, resource ownership,
@@ -154,9 +153,13 @@ to existing tables using one transaction per nonempty batch. Evaluate the
 [security boundaries](https://apaquette.github.io/ETLRelay/1.1.0/security/) and
 operational limitations for your deployment.
 
-v1.1.0 introduces no changes to these runtime contracts. Instead, it
-improves contributor documentation, community participation guidelines,
-issue reporting, and accessibility guidance.
+SQL result batching is opt-in through `batch_size`; omitted settings retain
+the original single-batch behavior. PostgreSQL support uses the optional
+Psycopg 3 integration (`etlrelay[postgres]`) and is verified against PostgreSQL
+15–18. The source applies a read-only query policy for SQLite and PostgreSQL.
+The package supports CPython 3.12–3.15; the complete test suite runs on 3.12,
+while the installed wheel and source distribution are smoke-tested across the
+published compatibility matrix.
 
 Future features and integrations will be evaluated through a separate
 post-v1.0 roadmap based on concrete end-user workflows and maintenance cost.
