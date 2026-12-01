@@ -1,6 +1,6 @@
 # Compatibility and Versioning Policy
 
-This policy applies from ETLRelay v1.0.0. The supported product and environment
+This policy applies from ETLRelay v1.0.0 and governs v1.1.x releases. The supported product and environment
 matrix are defined in the [scope and support policy](development/v1-scope.md).
 The [API reference](api-reference.md), [configuration reference](configuration.md),
 and [CLI reference](cli-reference.md) define the behavior covered by this policy.
@@ -26,17 +26,18 @@ package does not provide an umbrella re-export API.
 `KeyValueReader` reads a mapping-shaped document and remains separate from row
 records. The former `Reader`/`Writer` class names were removed in v0.9.0 and are
 not restored by v1.0.0. See the [migration guide](development/migration-v0.9.0.md)
-when upgrading from earlier releases. No code or YAML migration is needed from
-v0.9.0 to v1.0.0.
+when upgrading from earlier releases. No code or YAML migration is needed from v0.9.0 to v1.0.0. Applications
+upgrading from v1.0.1 also require no migration; batch_size is optional and
+YAML schema version 1 is retained.
 
 ## Release rules
 
 ETLRelay follows [Semantic Versioning](https://semver.org/):
 
-- **Patch (`1.0.1`):** Compatible correctness, security, documentation, packaging,
+- **Patch (`1.1.1`):** Compatible correctness, security, documentation, packaging,
   or maintenance fixes. Correcting behavior to match the documented contract may
   change the outcome of previously invalid or defective usage.
-- **Minor (`1.1.0`):** Backward-compatible additions. Existing supported calls,
+- **Minor (`1.2.0`):** Backward-compatible additions. Existing supported calls,
   configurations, and workflows retain their documented behavior. New optional
   configuration fields may be accepted, but existing schema version 1 settings
   must preserve their meaning.
@@ -101,5 +102,5 @@ sanitization of arbitrary third-party logs. See [Security](security.md).
 Maintainer verification establishes readiness using the existing test, quality,
 artifact, documentation, dependency, and support-matrix checks. External beta
 participation, a minimum user count, and an RC cycle are optional. They are not
-acceptance requirements for v1.0.0. New features and broader adoption work are
+acceptance requirements for v1.1.0. New features and broader adoption work are
 considered through a separate post-v1.0 roadmap.
