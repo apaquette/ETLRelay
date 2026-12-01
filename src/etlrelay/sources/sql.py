@@ -9,7 +9,7 @@ import pyarrow as pa
 import sqlglot
 from sqlalchemy import CursorResult, Dialect, Select, text
 from sqlalchemy.engine import Engine
-from sqlglot import ErrorLevel
+from sqlglot import ErrorLevel, exp
 from sqlglot.errors import ParseError
 
 from etlrelay.core import Batch
@@ -22,6 +22,15 @@ SUPPORTED_DIALECTS = {
     "sqlite": "sqlite",
     "postgresql": "postgres",
 }
+
+_FORBIDDEN_DML = (
+    exp.Insert,
+    exp.Update,
+    exp.Delete,
+    exp.Merge,
+    exp.Into,
+    exp.Lock,
+)
 
 
 class SqlSource:
@@ -381,6 +390,13 @@ class SqlSource:
 
         if len(statements) != 1 or statements[0] is None:
             return ["source.query must provide exactly one statement."]
+
+        if any(
+            not isinstance(statement, (exp.Select, exp.SetOperation))
+            or any(statement.find(node_type) for node_type in _FORBIDDEN_DML)
+            for statement in statements
+        ):
+            return ["source.query must be a read-only SELECT statement."]
 
         return []
 
