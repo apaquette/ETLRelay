@@ -6,14 +6,22 @@ from contextlib import contextmanager
 from typing import Any
 
 import pyarrow as pa
-from sqlalchemy import CursorResult, Select, text
+import sqlglot
+from sqlalchemy import CursorResult, Dialect, Select, text
 from sqlalchemy.engine import Engine
+from sqlglot import ErrorLevel
+from sqlglot.errors import ParseError
 
 from etlrelay.core import Batch
 from etlrelay.validation.sql import validate_engine as _validate_engine
 from etlrelay.validation.sql import validate_unique_columns
 
 logger = logging.getLogger(__name__)
+
+SUPPORTED_DIALECTS = {
+    "sqlite": "sqlite",
+    "postgresql": "postgres",
+}
 
 
 class SqlSource:
@@ -97,6 +105,7 @@ class SqlSource:
         self._parameters = parameters
         self._batch_size = batch_size
         self._schema = schema
+        self._dialect = engine.dialect
 
         self._validate()
 
@@ -261,7 +270,7 @@ class SqlSource:
         """
         errors = []
         errors.extend(self.validate_engine(self._engine))
-        errors.extend(self.validate_query(self._query))
+        errors.extend(self.validate_query(self._query, self._dialect))
         errors.extend(self.validate_parameters(self._parameters))
         errors.extend(self.validate_batch_size(self._batch_size))
         errors.extend(self.validate_schema(self._schema))
@@ -327,7 +336,7 @@ class SqlSource:
                 result.close()
 
     @staticmethod
-    def validate_query(query: Any) -> list[str]:
+    def validate_query(query: Any, dialect: Dialect | None) -> list[str]:
         """Validate a SQL query.
 
         Args:
@@ -343,14 +352,37 @@ class SqlSource:
             that the query is non-empty. It does not validate SQL syntax, query
             semantics, or whether the query is safe to execute.
         """
-        errors = []
-        if (
-            not isinstance(query, Select)
-            and not isinstance(query, str)
-            or (isinstance(query, str) and not query.strip())
-        ):
-            errors.append("source.query must be a non-empty string.")
-        return errors
+        if not isinstance(query, (Select, str)) or (isinstance(query, str) and not query.strip()):
+            return ["source.query must be a non-empty SQL string or SQLAlchemy Select expression."]
+
+        if dialect is None:
+            return ["Unable to determine the SQLAlchemy dialect."]
+
+        sqlglot_dialect = SUPPORTED_DIALECTS.get(dialect.name)
+
+        if sqlglot_dialect is None:
+            supported = ", ".join(SUPPORTED_DIALECTS)
+            return [f"Unsupported dialect: {dialect.name}. Must be: {supported}"]
+
+        query_text: str
+
+        if isinstance(query, Select):
+            compiled = query.compile(dialect=dialect)
+            query_text = str(compiled)
+        else:
+            query_text = query
+
+        try:
+            statements = sqlglot.parse(
+                sql=query_text, read=sqlglot_dialect, error_level=ErrorLevel.IMMEDIATE
+            )
+        except ParseError:
+            return ["source.query contains invalid SQL syntax."]
+
+        if len(statements) != 1 or statements[0] is None:
+            return ["source.query must provide exactly one statement."]
+
+        return []
 
     @staticmethod
     def validate_parameters(parameters: Any | None) -> list[str]:
