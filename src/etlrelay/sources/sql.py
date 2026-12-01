@@ -299,6 +299,10 @@ class SqlSource:
 
         When streaming is enabled, SQLAlchemy's ``yield_per`` execution option
         is configured using the source's batch size before query execution.
+        PostgreSQL connections use a read-only transaction. SQLite connections
+        enable ``PRAGMA query_only`` for the operation and restore the previous
+        connection setting before returning the connection to its pool. If that
+        setting cannot be restored, the connection is invalidated.
 
         Args:
             streaming: Whether to configure SQLAlchemy's streaming execution
@@ -383,9 +387,17 @@ class SqlSource:
             validation error messages.
 
         Note:
-            This method validates the query's accepted type and, for SQL strings,
-            that the query is non-empty. It does not validate SQL syntax, query
-            semantics, or whether the query is safe to execute.
+            SQLGlot parses the query using the engine's supported dialect and
+            enforces a single-statement, read-only SELECT policy, including
+            nested query expressions. SQLAlchemy Select expressions are compiled
+            with that dialect before inspection.
+
+            This is structural policy validation, not database authorization,
+            a complete SQL sandbox, or an SQL injection detector. It does not
+            determine whether referenced objects are authorized, whether the
+            database will accept the query, or whether called functions have
+            external side effects. SQL structure must be trusted; untrusted
+            values must be supplied through bound parameters.
         """
         if not isinstance(query, (Select, str)) or (isinstance(query, str) and not query.strip()):
             return ["source.query must be a non-empty SQL string or SQLAlchemy Select expression."]
