@@ -257,9 +257,17 @@ def test_sqlite_resets_query_only_when_result_close_raises(
         engine.dispose()
 
 
-def test_sqlite_discards_connection_when_query_only_cannot_be_restored() -> None:
-    """Do not return a connection with query_only enabled to the pool."""
+def test_sqlite_discards_connection_when_query_only_cannot_be_restored(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Discard dirty connections and still close the result after reset failure."""
     engine = _sqlite_engine()
+    original_close = CursorResult.close
+    closed_results: list[bool] = []
+
+    def observe_result_close(result: CursorResult) -> None:
+        closed_results.append(True)
+        original_close(result)
 
     @event.listens_for(engine, "before_cursor_execute")
     def fail_query_only_reset(
@@ -280,10 +288,13 @@ def test_sqlite_discards_connection_when_query_only_cannot_be_restored() -> None
         invalidated_connections.append(True)
 
     try:
+        monkeypatch.setattr(CursorResult, "close", observe_result_close)
+
         with pytest.raises(RuntimeError, match="simulated query_only reset failure"):
             list(SqlSource(engine, "SELECT 1 AS value").read())
 
         assert invalidated_connections
+        assert closed_results == [True]
         assert _sqlite_query_only(engine) == 0
     finally:
         engine.dispose()
