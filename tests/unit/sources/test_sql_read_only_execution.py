@@ -98,9 +98,7 @@ def test_sqlite_rejects_writes_and_returns_clean_connection_to_pool(
             connection.exec_driver_sql(
                 "CREATE TABLE records (id INTEGER PRIMARY KEY, name TEXT NOT NULL)"
             )
-            connection.exec_driver_sql(
-                "INSERT INTO records (id, name) VALUES (1, 'Ada')"
-            )
+            connection.exec_driver_sql("INSERT INTO records (id, name) VALUES (1, 'Ada')")
 
         _allow_query_for_execution_test(monkeypatch)
         source = SqlSource(engine, query)
@@ -112,12 +110,8 @@ def test_sqlite_rejects_writes_and_returns_clean_connection_to_pool(
 
         # A subsequent borrower must receive a normal read-write connection.
         with engine.begin() as connection:
-            connection.execute(
-                text("INSERT INTO records (id, name) VALUES (2, 'Grace')")
-            )
-            rows = connection.execute(
-                text("SELECT id, name FROM records ORDER BY id")
-            ).all()
+            connection.execute(text("INSERT INTO records (id, name) VALUES (2, 'Grace')"))
+            rows = connection.execute(text("SELECT id, name FROM records ORDER BY id")).all()
 
         assert rows == expected_rows + [(2, "Grace")]
     finally:
@@ -247,8 +241,7 @@ def test_postgresql_source_configures_read_only_before_query_execution(
     readonly_index = next(
         index
         for index, call in enumerate(connection.mock_calls)
-        if call[0] == "execution_options"
-        and call.kwargs.get("postgresql_readonly") is True
+        if call[0] == "execution_options" and call.kwargs.get("postgresql_readonly") is True
     )
     execute_index = next(
         index for index, call in enumerate(connection.mock_calls) if call[0] == "execute"
