@@ -5,6 +5,7 @@ on:
     branches:
       - dev
       - main
+      - 'doc/**'
   pull_request:
 
 permissions:
