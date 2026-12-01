@@ -318,31 +318,51 @@ class SqlSource:
             context manager. The engine itself is not disposed.
         """
         with self._engine.connect() as connection:
+            execution_options = {}
             if streaming:
-                connection.execution_options(yield_per=self._batch_size)
+                execution_options["yield_per"] = self._batch_size
 
-            statement = self._query
+            if self._dialect.name == "postgresql":
+                execution_options["postgresql_readonly"] = True
 
-            if isinstance(statement, str):
-                statement = text(statement)
+            connection.execution_options(**execution_options)
 
-            result = connection.execute(
-                statement,
-                self._parameters,
-            )
-            try:
-                column_names = list(result.keys())
-                self._validate_column_names(column_names)
+            with connection.begin():
+                previous_query_only = None
+                result = None
 
-                if self._schema is not None and column_names != self._schema.names:
-                    raise ValueError(
-                        "Incompatible names or ordering: "
-                        f"expected {self._schema.names}, got {column_names}"
+                try:
+                    if self._dialect.name == "sqlite":
+                        previous_query_only = connection.exec_driver_sql(
+                            "PRAGMA query_only"
+                        ).scalar_one()
+                        connection.exec_driver_sql("PRAGMA query_only = ON")
+
+                    statement = self._query
+
+                    if isinstance(statement, str):
+                        statement = text(statement)
+
+                    result = connection.execute(
+                        statement,
+                        self._parameters,
                     )
+                    column_names = list(result.keys())
+                    self._validate_column_names(column_names)
 
-                yield result
-            finally:
-                result.close()
+                    if self._schema is not None and column_names != self._schema.names:
+                        raise ValueError(
+                            "Incompatible names or ordering: "
+                            f"expected {self._schema.names}, got {column_names}"
+                        )
+                    yield result
+                finally:
+                    if result is not None:
+                        result.close()
+                    if self._dialect.name == "sqlite" and previous_query_only is not None:
+                        connection.exec_driver_sql(
+                            f"PRAGMA query_only = {1 if previous_query_only else 0}"
+                        )
 
     @staticmethod
     def validate_query(query: Any, dialect: Dialect | None) -> list[str]:
