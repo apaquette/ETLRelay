@@ -12,6 +12,7 @@ from dataclasses import dataclass
 from typing import Any, Final, cast
 
 import pyarrow as pa
+from sqlalchemy.engine import make_url
 
 from etlrelay.config._validation import as_mapping, non_empty_string_error, validate_keys
 from etlrelay.sinks.sql import SqlSink
@@ -180,8 +181,10 @@ class SqlSourceConfigModel:
         query = mapping["query"]
         if not isinstance(query, str):
             errors.append(f"{path}.query must be a non-empty string.")
-        else:
-            errors.extend(_rebase_errors(SqlSource.validate_query(query), "source", path))
+        elif isinstance(connection_reference, str):
+            url = make_url(connection_reference)
+            dialect = url.get_dialect()()
+            errors.extend(_rebase_errors(SqlSource.validate_query(query, dialect), "source", path))
 
         parameters = mapping.get("parameters")
         errors.extend(_rebase_errors(SqlSource.validate_parameters(parameters), "source", path))
