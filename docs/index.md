@@ -10,42 +10,28 @@ Source → Processor(s) → Sink
 
 A source produces batches, processors transform them, and a sink consumes the processed output. File workflows keep storage access independent of format-specific reading and writing.
 
-## v1.0.1 — Community Standards and Contribution Guidance
+## v1.1.0 — SQL Batching and PostgreSQL Support
 
-ETLRelay v1.0.1 is a documentation-only patch release that builds on the
-stable public contracts established in v1.0.0.
+ETLRelay v1.1.0 adds optional incremental SQL result batching, verified
+PostgreSQL input/output support through Psycopg 3, and a read-only SQL source
+policy backed by database-level enforcement for SQLite and PostgreSQL.
 
-This release introduces:
+Install the base package with:
 
-- A Code of Conduct establishing community participation expectations
-  and reporting procedures.
-- Contribution guidelines covering development practices, quality
-  requirements, and pull request workflows.
-- An accessibility statement outlining accessibility considerations,
-  known limitations, and feedback procedures.
-- GitHub issue templates for bug reports and feature requests.
-- A pull request template covering testing, documentation, compatibility,
-  and security considerations.
+~~~bash
+python -m pip install etlrelay==1.1.0
+~~~
 
-**No runtime functionality, public Python APIs, CLI behavior, YAML configuration
-schema, or dependencies have changed from v1.0.0.**
+Install the optional PostgreSQL driver when using PostgreSQL:
 
-Install the current release:
-
-```bash
-pip install etlrelay==1.0.1
-```
+~~~bash
+python -m pip install 'etlrelay[postgres]==1.1.0'
+~~~
 
 Start with [Getting Started](getting-started.md), the
+[SQL Source and Sink guide](architecture/sql_source_and_sink.md), the
 [compatibility policy](compatibility.md), and the
-[v1.0.1 release notes](development/release-notes-v1.0.1.md).
-
-See the [v1.0.1 release notes](development/release-notes-v1.0.1.md)
-for details about the Community Standards and documentation changes.
-
-Applications upgrading from v1.0.0 require no code or configuration
-migration. For releases before v0.9.0, see the
-[migration guide](development/migration-v0.9.0.md).
+[v1.1.0 release notes](development/release-notes-v1.1.0.md).
 
 ## Current Capabilities
 
@@ -63,17 +49,13 @@ ETLRelay includes:
 - Unit, integration, functional, and installed-distribution tests.
 
 SQLite is the self-contained reference SQL integration-test backend.
-The development branch also verifies PostgreSQL source and sink integration
-with Psycopg 3 against PostgreSQL 15–18. This PostgreSQL work is not part of
-the published v1.0.1 package; it will be included in a release that ships the
-optional `postgres` extra. Other SQLAlchemy dialects require their own
-integration verification.
+ETLRelay v1.1.0 adds verified PostgreSQL source and sink integration with
+Psycopg 3 against PostgreSQL 15–18 through the optional `postgres` extra.
+Other SQLAlchemy dialects require their own integration verification.
 
-ETLRelay supports CPython 3.12, 3.13, and 3.14.
+ETLRelay supports CPython 3.12, 3.13, 3.14, and 3.15. CI runs the full suite on 3.12 and installed wheel/source-distribution compatibility smoke tests on Ubuntu 3.13–3.15, macOS 3.12, and Windows 3.12.
 
-The complete test suite runs on Python 3.12, with installed
-wheel/source-distribution compatibility checks across the declared
-Python/platform matrix.
+The complete test suite runs on Python 3.12. The compatibility matrix installs and exercises both wheel and source distribution artifacts on each declared Python/platform combination.
 
 See the [packaging verification record](development/packaging-verification.md)
 for verification evidence.

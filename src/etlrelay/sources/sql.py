@@ -69,8 +69,14 @@ class SqlSource:
     the order returned by the database; use an SQL ``ORDER BY`` clause when
     deterministic ordering is required.
 
-    The source manages the connections and query results it acquires but
-    does not own or dispose of the supplied engine.
+    ``batch_size`` bounds ETLRelay batch sizes, not total process memory. SQLite
+    fetches incrementally through its dialect; PostgreSQL uses a Psycopg server-side
+    cursor when SQLAlchemy streaming is enabled. Driver and database execution may
+    still use additional memory, so no universal bounded-memory guarantee is made.
+
+    Batched iteration retains the result and connection until exhaustion, failure,
+    or generator closure. Consumers that stop early should explicitly close the
+    iterator. The supplied engine remains caller-owned and is never disposed here.
     """
 
     validate_engine = staticmethod(_validate_engine)

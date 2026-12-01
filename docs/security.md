@@ -1,12 +1,12 @@
 # Security
 
-ETLRelay v1.0.0 retains the reviewed security and operational contracts established in earlier releases.
+ETLRelay v1.1.0 retains the reviewed security and operational contracts established in v1.0.0 and adds structural read-only SQL source validation for SQLite and PostgreSQL.
 
 The release includes regression-tested controls for local path containment, safe YAML configuration, SQL parameter handling, connection-secret references, error reporting, operational logging, and resource cleanup. Its CI workflow also checks dependencies and verifies built distribution artifacts.
 
 These controls address specific risks. **ETLRelay does not provide a filesystem sandbox, SQL authorization boundary, secrets vault, or general-purpose environment for executing untrusted code.**
 
-ETLRelay v1.0.0 provides a stable public contract. Applications remain responsible for evaluating suitability, permissions, and operational safeguards before processing sensitive or production data.
+ETLRelay v1.1.0 provides a stable public contract. Applications remain responsible for evaluating suitability, permissions, and operational safeguards before processing sensitive or production data.
 
 ## Local filesystem paths
 
@@ -302,7 +302,7 @@ Pipeline execution is not atomic. A later validation or execution failure does n
 
 ## Dependency and distribution integrity
 
-The v1.0.0 CI workflow includes:
+The v1.1.0 CI workflow includes:
 
 - Lockfile consistency verification.
 - Dependency vulnerability auditing.
@@ -319,7 +319,7 @@ Applications deploying ETLRelay remain responsible for ongoing dependency mainte
 
 ## Current limitations and deferred risks
 
-ETLRelay v1.0.0 does not provide:
+ETLRelay v1.1.0 does not provide:
 
 - Operating-system-level filesystem sandboxing or elimination of path-validation races.
 - A mechanism for safely executing arbitrary untrusted SQL or Python components.
@@ -332,13 +332,13 @@ ETLRelay v1.0.0 does not provide:
 - A general-purpose remote-storage security model.
 - Comprehensive verification of all SQLAlchemy dialects and supported-platform combinations.
 
-S3, HDFS, and other remote-storage implementations are outside the planned v1.0.0 scope. Additional integrations require their own security review and tests if introduced later.
+S3, HDFS, and other remote-storage implementations are outside the current supported scope. Additional integrations require their own security review and tests if introduced later.
 
 These limitations should be evaluated explicitly when designing applications that use ETLRelay.
 
 ## Reporting vulnerabilities
 
-Report suspected vulnerabilities privately using the repository's [Security Policy](https://github.com/apaquette/ETLRelay/blob/v1.0.1/SECURITY.md).
+Report suspected vulnerabilities privately using the repository's [Security Policy](https://github.com/apaquette/ETLRelay/blob/v1.1.0/SECURITY.md).
 
 Do not include real credentials, private datasets, or production records in reports.
 Parquet footer finalization follows primary-error precedence: a processing or

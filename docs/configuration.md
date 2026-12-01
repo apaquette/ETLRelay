@@ -14,7 +14,7 @@ but they do not guarantee successful filesystem access, database operations,
 data processing, or output persistence.
 
 Configuration schema version `1` is independent of the ETLRelay package
-version and remains unchanged for v0.9.0.
+version and remains unchanged in v1.1.0.
 
 Use this page as the canonical reference for the schema. [Getting Started](getting-started.md) demonstrates how to load, build, and execute a configuration; the [configuration architecture pages](architecture/configuration-loading.md) explain the internal boundaries.
 
@@ -168,6 +168,30 @@ The supported YAML Arrow type aliases are `null`, `bool`, `int8`, `int16`, `int3
 
 When `schema` is omitted or `null`, `SqlSource` infers its schema using the existing source contract. When supplied, the field names and order must match the SQL result columns, and values must satisfy the declared types and nullability.
 
+### SQL result batching
+
+`batch_size` must be a positive integer. When omitted or `null`, `SqlSource`
+preserves the existing behavior: it materializes the complete query result into
+one Arrow-backed batch. With `batch_size: 500`, for example, it consumes the
+result incrementally and yields partitions containing at most 500 rows; the
+last partition may be smaller.
+
+An empty query result produces no batches. With no explicit schema, the first
+non-empty batch establishes the canonical Arrow schema. Later batches must
+match field names, order, data types, and nullability. Later all-null values
+are cast to the established type. If a column is all null in the first
+batch, Arrow infers the null type and a later concrete value cannot be promoted
+automatically; supply an explicit schema to define that column's intended
+type. Schema and field metadata differences are ignored.
+
+Batched reads retain the database result and connection while iteration is
+active. They are released on exhaustion, failure, or generator closure. Code
+that stops early should explicitly close the iterator. `batch_size` limits
+ETLRelay's application-level batch size; it is not a universal process-memory
+limit. See [SQL Source and Sink](architecture/sql_source_and_sink.md) for the
+SQLite and PostgreSQL driver-buffering findings.
+
+
 ## SQL sink
 
 | Property | Required | Type | Meaning |
@@ -304,11 +328,11 @@ For detailed contracts, see [Pipeline](architecture/pipeline.md), [File Sink](ar
 
 ## Complete runnable examples
 
-The repository's `examples/configuration/` directory contains nine schema-v1 YAML files for the combinations above, a reusable runner, a data-preparation script, and input setup for local CSV, Parquet, and SQLite. See [Getting Started](getting-started.md) for setup and run commands. The examples use a small schema with `id`, `amount`, and `state` columns; the pipeline selects `id` and `amount`, filters `amount >= 0`, and renames `id` to `record_id`.
+The repository's `examples/configuration/` directory contains the schema-v1 YAML matrix for local CSV, Parquet, and SQLite workflows, plus a PostgreSQL pipeline that demonstrates a batched SQL source and SQL sink. See [Getting Started](getting-started.md) for setup and run commands. The examples use a small schema with `id`, `amount`, and `state` columns; the pipeline selects `id` and `amount`, filters `amount >= 0`, and renames `id` to `record_id`.
 
-- [Example runner](https://github.com/apaquette/ETLRelay/blob/v1.0.1/examples/configuration/run.py)
-- [Prepare example data](https://github.com/apaquette/ETLRelay/blob/v1.0.1/examples/configuration/prepare_demo_data.py)
-- [Configuration examples directory](https://github.com/apaquette/ETLRelay/tree/v1.0.1/examples/configuration)
+- [Example runner](https://github.com/apaquette/ETLRelay/blob/v1.1.0/examples/configuration/run.py)
+- [Prepare example data](https://github.com/apaquette/ETLRelay/blob/v1.1.0/examples/configuration/prepare_demo_data.py)
+- [Configuration examples directory](https://github.com/apaquette/ETLRelay/tree/v1.1.0/examples/configuration)
 
 The examples expect commands to be run from the repository root so relative paths are interpreted consistently. The SQL examples require the environment variables shown below to point at the SQLite demo databases created by `prepare_demo_data.py`:
 
@@ -318,6 +342,22 @@ export ETLRELAY_SINK_DATABASE_URL="sqlite:///examples/configuration/data/sink.db
 ```
 
 Only examples that use SQL need the corresponding variable. The values above are non-secret local SQLite URLs; real connection URLs may contain credentials and must not be placed directly in YAML.
+
+For the PostgreSQL example, install the optional driver and set the two
+environment variables to the source and destination PostgreSQL databases:
+
+~~~bash
+python -m pip install 'etlrelay[postgres]==1.1.0'
+export ETLRELAY_SOURCE_DATABASE_URL='postgresql+psycopg://user:password@localhost:5432/source_db'
+export ETLRELAY_SINK_DATABASE_URL='postgresql+psycopg://user:password@localhost:5432/target_db'
+etlrelay validate examples/configuration/postgresql_batched_pipeline.yaml
+etlrelay run examples/configuration/postgresql_batched_pipeline.yaml
+~~~
+
+The PostgreSQL URL shown is a placeholder. Use a secret manager or another
+deployment-controlled mechanism to inject actual credentials. The source and
+destination tables must exist and have compatible columns.
+
 
 ## Environment variables and secrets
 
