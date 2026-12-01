@@ -29,7 +29,7 @@ before publication, run `uv build` in the checkout and install its archive in
 the clean environment instead:
 
 ```bash
-python -m pip install /absolute/path/to/ETLRelay/dist/etlrelay-1.0.0-py3-none-any.whl
+python -m pip install /absolute/path/to/ETLRelay/dist/etlrelay-1.1.0-py3-none-any.whl
 ```
 
 ## Run a self-contained CSV pipeline
@@ -163,6 +163,8 @@ preflight; `validate` does not resolve them.
 
 ## Run a PostgreSQL pipeline
 
+Create the source and destination tables in disposable databases using
+[postgresql_setup.sql](https://github.com/apaquette/ETLRelay/blob/v1.1.0/examples/configuration/postgresql_setup.sql).
 Install the optional PostgreSQL integration:
 
 ~~~bash
@@ -179,8 +181,8 @@ export ETLRELAY_SINK_DATABASE_URL='postgresql+psycopg://user:password@localhost:
 ~~~
 
 The repository includes a Python PostgreSQL pipeline at
-[examples/postgresql_pipeline.py](../examples/postgresql_pipeline.py) and a
-[YAML pipeline with SQL batching](../examples/configuration/postgresql_batched_pipeline.yaml).
+[examples/postgresql_pipeline.py](https://github.com/apaquette/ETLRelay/blob/v1.1.0/examples/postgresql_pipeline.py) and a
+[YAML pipeline with SQL batching](https://github.com/apaquette/ETLRelay/blob/v1.1.0/examples/configuration/postgresql_batched_pipeline.yaml).
 The source query yields up to 500 rows per ETLRelay batch; the destination
 table must already exist and accept the output columns.
 
