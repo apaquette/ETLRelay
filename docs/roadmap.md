@@ -26,7 +26,7 @@ Future additions below remain proposals until implemented and released.
 | 0.8.0 | Released | Security/operational controls, logging, cleanup, and artifact/compatibility checks |
 | 0.9.0 | Released | Feature freeze, tabular protocol naming, API review, and pipeline/failure/documentation verification |
 | 1.0.0 | Released | Stable compatibility policy and public runtime contracts |
-| 1.1.0 | Complete — release preparation | Opt-in SQL result batching, verified PostgreSQL 15–18 support through Psycopg 3, read-only SQL source policy, and CPython 3.15 compatibility |
+| 1.1.0 | Released | Opt-in SQL result batching, verified PostgreSQL 15–18 support through Psycopg 3, read-only SQL source policy, and CPython 3.15 compatibility |
 
 Earlier milestone detail is retained in the
 [tagged v0.9.0 roadmap](https://github.com/apaquette/ETLRelay/blob/v0.9.0/docs/roadmap.md)
