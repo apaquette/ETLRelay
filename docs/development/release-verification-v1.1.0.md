@@ -34,6 +34,17 @@ The full pytest suite runs in the Ubuntu/Python 3.12 quality job; the
 compatibility jobs are installed-artifact smoke tests, not full test-suite
 runs on every target.
 
+## Final documentation candidate CI
+
+[CI run 46762641175](https://github.com/apaquette/ETLRelay/actions/runs/46762641175)
+passed on commit
+[cf4d3b39e9d99aa0afbdba8fa4a82679da40554f](https://github.com/apaquette/ETLRelay/commit/cf4d3b39e9d99aa0afbdba8fa4a82679da40554f).
+All ten jobs succeeded: the quality job (strict MkDocs, 941 tests with coverage,
+Ruff, formatting, Pyright, dependency checks, wheel/sdist builds, metadata,
+content and installed CLI checks), PostgreSQL 15–18, and wheel/sdist compatibility
+on Ubuntu Python 3.13, 3.14, 3.15 plus macOS/Windows Python 3.12. The full suite
+runs on Python 3.12; the other matrix jobs verify installed distributions.
+
 ## Driver buffering evidence
 
 The [SQL result-fetching investigation in #168](https://github.com/apaquette/ETLRelay/issues/168)
@@ -68,8 +79,8 @@ baseline above successfully ran both-artifact smoke tests on Ubuntu/Python
 - [x] Changelog and v1.1.0 release notes prepared.
 - [x] Active release checklist updated; v1.0.0 checklist archived without rewriting its evidence.
 - [x] MkDocs navigation includes the current release notes and verification record.
-- [ ] Strict MkDocs build on the final documentation candidate.
-- [ ] Final documentation-candidate CI run and all declared matrix jobs.
+- [x] Strict MkDocs build on the final documentation candidate.
+- [x] Final documentation-candidate CI run and all declared matrix jobs.
 
 ## Publication handoff
 
