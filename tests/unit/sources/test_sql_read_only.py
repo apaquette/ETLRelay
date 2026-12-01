@@ -1,13 +1,15 @@
 """Unit tests for secure, read-only SQL source query validation."""
 
 from collections.abc import Callable
+from types import SimpleNamespace
 from unittest.mock import MagicMock
 
 import pytest
 from sqlalchemy import bindparam, column, create_engine, literal, select, table, text
+from sqlalchemy.dialects import postgresql, sqlite
 from sqlalchemy.engine import Engine
 
-from etlrelay.sources.sql import SqlSource
+from etlrelay.sources import SqlSource
 
 
 @pytest.fixture
@@ -16,10 +18,33 @@ def engine_for_dialect() -> Callable[[str], Engine]:
 
     def build(dialect: str) -> Engine:
         engine = MagicMock(spec=Engine)
-        engine.dialect.name = dialect
+
+        if dialect == "sqlite":
+            dialect_instance = sqlite.dialect()
+        elif dialect == "postgresql":
+            dialect_instance = postgresql.dialect()
+        else:
+            dialect_instance = SimpleNamespace(name=dialect)
+
+        # Engine.dialect is initialized on instances, not declared as a
+        # class attribute. Assign the complete dialect object to the mock.
+        engine.dialect = dialect_instance
+
+        # Replace the bound connect method with a spy so tests can assert
+        # that validation rejected the query before acquiring a connection.
+        connect_mock = MagicMock()
+        engine.connect = connect_mock
+
         return engine
 
     return build
+
+
+def _assert_no_connection(engine: Engine) -> None:
+    """Assert constructor validation did not acquire a database connection."""
+    connect_mock = engine.connect
+    assert isinstance(connect_mock, MagicMock)
+    connect_mock.assert_not_called()
 
 
 def _assert_query_rejected(
@@ -37,7 +62,7 @@ def _assert_query_rejected(
     assert "source.query" in message or "dialect" in message.lower()
     if reason is not None:
         assert reason.lower() in message.lower()
-    engine.connect.assert_not_called()
+    _assert_no_connection(engine)
 
 
 class TestSqlSourceReadOnlyQueryPolicy:
@@ -102,7 +127,7 @@ class TestSqlSourceReadOnlyQueryPolicy:
         source = SqlSource(engine, query)
 
         assert isinstance(source, SqlSource)
-        engine.connect.assert_not_called()
+        _assert_no_connection(engine)
 
     @pytest.mark.parametrize(
         ("dialect", "query"),
@@ -110,8 +135,11 @@ class TestSqlSourceReadOnlyQueryPolicy:
             ("sqlite", "INSERT INTO customers (id) VALUES (1)"),
             ("sqlite", "UPDATE customers SET active = 0 WHERE id = 1"),
             ("sqlite", "DELETE FROM customers WHERE id = 1"),
-            ("postgresql", "MERGE INTO customers USING staging ON customers.id = staging.id "
-             "WHEN MATCHED THEN UPDATE SET name = staging.name"),
+            (
+                "postgresql",
+                "MERGE INTO customers USING staging ON customers.id = staging.id "
+                "WHEN MATCHED THEN UPDATE SET name = staging.name",
+            ),
             ("postgresql", "CREATE TABLE copied_customers (id INTEGER)"),
             ("postgresql", "ALTER TABLE customers ADD COLUMN active BOOLEAN"),
             ("postgresql", "DROP TABLE customers"),
@@ -235,7 +263,7 @@ class TestSqlSourceReadOnlyQueryPolicy:
             SqlSource(engine, "SELECT id FROM customers")
 
         assert "dialect" in str(caught.value).lower()
-        engine.connect.assert_not_called()
+        _assert_no_connection(engine)
 
     def test_validation_error_does_not_echo_query_text_or_sensitive_values(
         self,
@@ -304,7 +332,7 @@ class TestSqlSourceSelectExpressions:
         with pytest.raises(ValueError):
             SqlSource(engine, query)
 
-        engine.connect.assert_not_called()
+        _assert_no_connection(engine)
 
     def test_accepts_suspicious_looking_text_inside_a_string_literal(
         self,

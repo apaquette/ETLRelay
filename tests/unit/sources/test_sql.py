@@ -7,19 +7,26 @@ from unittest.mock import MagicMock, patch
 import pyarrow as pa
 import pytest
 from sqlalchemy import bindparam, column, select, table
+from sqlalchemy.dialects import sqlite
 from sqlalchemy.engine import Connection, Engine
 from sqlalchemy.exc import OperationalError
-from sqlalchemy.sql import Select
 
 from etlrelay.core import Batch
 from etlrelay.sources.sql import SqlSource
+
+
+def make_engine_mock() -> MagicMock:
+    """Create an Engine mock with a real SQLAlchemy SQLite dialect."""
+    engine = MagicMock(spec=Engine)
+    setattr(engine, "dialect", sqlite.dialect())
+    return engine
 
 
 class TestSqlSource:
     @pytest.fixture
     def sqlalchemy_mocks(self):
         """Provide a mocked engine, connection, and connection context."""
-        engine = MagicMock(spec=Engine)
+        engine = make_engine_mock()
         connection_context = MagicMock()
         connection_context.__exit__.return_value = False
 
@@ -321,7 +328,7 @@ class TestSqlSource:
 
     def test_sql_source_closes_result_and_connection_when_iteration_fails(self) -> None:
         """Close owned SQL resources while preserving the query failure."""
-        engine = MagicMock(spec=Engine)
+        engine = make_engine_mock()
 
         connection_context = MagicMock()
         connection = MagicMock()
@@ -359,7 +366,7 @@ class TestSqlSourceBatch:
     @pytest.fixture
     def sqlalchemy_mocks(self):
         """Provide mocked SQLAlchemy objects for streaming tests."""
-        engine = MagicMock(spec=Engine)
+        engine = make_engine_mock()
         connection = MagicMock(spec=Connection)
 
         # SQLAlchemy modifies the connection in place and returns itself.
@@ -619,7 +626,7 @@ class TestSqlSourceBatch:
         self,
         batch_size: int,
     ) -> None:
-        engine = MagicMock(spec=Engine)
+        engine = make_engine_mock()
         query = "SELECT id, name FROM customers"
         parameters = {"minimum_id": 1}
 
@@ -861,6 +868,11 @@ class TestSqlSourceBatch:
 
 
 class TestSqlSourceValidation:
+    @pytest.fixture
+    def sqlalchemy_dialect(self):
+        """Provide a concrete SQLAlchemy dialect for query validation."""
+        return sqlite.dialect()
+
     def test_invalid_engine_raises(self) -> None:
         errors = SqlSource.validate_engine(MagicMock())
         assert errors
@@ -870,14 +882,21 @@ class TestSqlSourceValidation:
         assert not errors
 
     @pytest.mark.parametrize("value", [0, -10, -100, 3.14, True, False, "", " "])
-    def test_invalid_query_raises(self, value) -> None:
-        errors = SqlSource.validate_query(value)
+    def test_invalid_query_raises(self, value, sqlalchemy_dialect) -> None:
+        errors = SqlSource.validate_query(value, sqlalchemy_dialect)
         assert errors
 
-    @pytest.mark.parametrize("value", ["SELECT id, id FROM customers", MagicMock(spec=Select)])
-    def test_valid_query_does_not_raise(self, value) -> None:
-        errors = SqlSource.validate_query(value)
-        assert not errors
+    def test_valid_query_does_not_raise(self, sqlalchemy_dialect) -> None:
+        customers = table("customers", column("id"))
+        select_query = select(customers.c.id)
+
+        for query in ("SELECT id FROM customers", select_query):
+            errors = SqlSource.validate_query(query, sqlalchemy_dialect)
+            assert not errors
+
+    def test_validate_query_rejects_missing_dialect(self) -> None:
+        errors = SqlSource.validate_query("SELECT id FROM customers", None)
+        assert errors == ["Unable to determine the SQLAlchemy dialect."]
 
     @pytest.mark.parametrize("value", [MagicMock(), {True: "value"}, {" ": "value"}, {"": "value"}])
     def test_invalid_parameters(self, value) -> None:
