@@ -4,7 +4,7 @@ from types import GeneratorType
 from unittest.mock import MagicMock
 
 import pytest
-from sqlalchemy import create_engine, event, text
+from sqlalchemy import Column, Integer, MetaData, String, Table, bindparam, create_engine, event, select, text
 from sqlalchemy.dialects import postgresql
 from sqlalchemy.engine import CursorResult, Engine
 from sqlalchemy.exc import OperationalError
@@ -36,6 +36,75 @@ def _allow_query_for_execution_test(monkeypatch: pytest.MonkeyPatch) -> None:
         "validate_query",
         staticmethod(lambda _query, _dialect: []),
     )
+
+
+def test_sqlalchemy_select_executes_with_bound_parameters() -> None:
+    """Execute a structured Select while keeping its values separately bound."""
+    engine = create_engine("sqlite:///:memory:")
+    metadata = MetaData()
+    customers = Table(
+        "customers",
+        metadata,
+        Column("id", Integer, primary_key=True),
+        Column("name", String, nullable=False),
+    )
+
+    try:
+        metadata.create_all(engine)
+        with engine.begin() as connection:
+            connection.execute(
+                customers.insert(),
+                [{"id": 1, "name": "Ada"}, {"id": 2, "name": "Grace"}],
+            )
+
+        query = (
+            select(customers.c.id, customers.c.name)
+            .where(customers.c.id >= bindparam("minimum_id"))
+            .order_by(customers.c.id)
+        )
+        batches = list(
+            SqlSource(engine, query, parameters={"minimum_id": 2}).read()
+        )
+
+        assert len(batches) == 1
+        assert batches[0].table.to_pylist() == [{"id": 2, "name": "Grace"}]
+    finally:
+        engine.dispose()
+
+
+def test_dynamic_table_selection_uses_only_allowlisted_sqlalchemy_tables() -> None:
+    """Build structured queries from approved table objects, not interpolated names."""
+    engine = create_engine("sqlite:///:memory:")
+    metadata = MetaData()
+    customers = Table(
+        "customers",
+        metadata,
+        Column("id", Integer, primary_key=True),
+    )
+    orders = Table(
+        "orders",
+        metadata,
+        Column("id", Integer, primary_key=True),
+    )
+    approved_tables = {"customers": customers, "orders": orders}
+
+    try:
+        metadata.create_all(engine)
+        with engine.begin() as connection:
+            connection.execute(customers.insert(), [{"id": 1}, {"id": 2}])
+            connection.execute(orders.insert(), [{"id": 10}])
+
+        requested_table = "customers"
+        selected_table = approved_tables[requested_table]
+        batches = list(SqlSource(engine, select(selected_table.c.id)).read())
+
+        assert len(batches) == 1
+        assert batches[0].table.to_pylist() == [{"id": 1}, {"id": 2}]
+
+        with pytest.raises(KeyError):
+            approved_tables["audit_log"]
+    finally:
+        engine.dispose()
 
 
 def test_sqlite_enables_query_only_before_running_select_and_resets_it() -> None:
