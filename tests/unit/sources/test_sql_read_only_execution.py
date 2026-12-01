@@ -73,9 +73,7 @@ def test_sqlalchemy_select_executes_with_bound_parameters() -> None:
             .where(customers.c.id >= bindparam("minimum_id"))
             .order_by(customers.c.id)
         )
-        batches = list(
-            SqlSource(engine, query, parameters={"minimum_id": 2}).read()
-        )
+        batches = list(SqlSource(engine, query, parameters={"minimum_id": 2}).read())
 
         assert len(batches) == 1
         assert batches[0].table.to_pylist() == [{"id": 2, "name": "Grace"}]
