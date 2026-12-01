@@ -164,11 +164,11 @@ processing, CDC and exactly-once delivery are separate future decisions.
 
 ### Python compatibility and optional installations
 
-**Selected compatibility track:** Target CPython 3.15 in the first minor release
-that passes dependency/artifact/platform checks, aiming for 1.1. PyArrow 23 has no
-CPython 3.15 wheels; PyArrow 26 publishes them. Upgrade after regression testing,
-retain Python 3.12–3.14 compatibility, and verify declared environments before
-changing support claims. This track need not block an otherwise complete feature.
+**Delivered in v1.1.0:** CPython 3.15 is included in the supported range after
+PyArrow 26 added compatible wheels and the built wheel/source distribution
+passed installed-artifact smoke tests on Ubuntu/Python 3.15. Core support
+continues to include CPython 3.12–3.14. CPython 3.12 remains the default
+development interpreter.
 
 Keep integrations with extra drivers/SDKs optional. Record supported combinations
 per integration; an optional connector's narrower interpreter range must not
