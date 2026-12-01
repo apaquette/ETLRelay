@@ -13,7 +13,7 @@ These nine local YAML files exercise schema-v1 source/sink combinations using CS
 | `sql_to_csv.yaml` | SQL query | CSV file |
 | `sql_to_parquet.yaml` | SQL query | Parquet file |
 | `sql_to_sql.yaml` | SQLite SQL query | SQLite SQL table |
-| `postgresql_batched_pipeline.yaml` | PostgreSQL SQL query with batch_size 500 | PostgreSQL SQL table (requires the optional postgres extra) |
+| `postgresql/postgresql_batched_pipeline.yaml` | PostgreSQL SQL query with batch_size 500 | PostgreSQL SQL table (requires the optional postgres extra) |
 
 Run from the repository root. The data-preparation script recreates the sample files and both SQLite databases (including the existing target table):
 
@@ -93,7 +93,7 @@ control.
 
 The example expects etlrelay_source_records in the source database and
 etlrelay_target_records in the destination database. Create compatible
-tables using the supplied postgresql_setup.sql script against the appropriate
+tables using the supplied postgresql/setup.sql script against the appropriate
 database, then run:
 
 ~~~bash
