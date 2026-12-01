@@ -39,11 +39,15 @@ See the [API Reference](../api-reference.md) for the generated public signatures
 
 ### `SqlSource`
 
-`SqlSource` executes a caller-provided SQL text query through SQLAlchemy. Optional `parameters` supplies a mapping of parameter names to values, bound through SQLAlchemy rather than interpolated into the query string. Optional `batch_size` enables incremental result consumption with batches no larger than the configured positive row count. When `batch_size` is omitted, the complete result is materialized as one batch. An optional `schema` establishes the canonical Arrow schema; when omitted, the schema is inferred using the source's normal contract.
+`SqlSource` accepts either caller-authored SQL text (`str`) or a SQLAlchemy
+Core `Select` expression. This preserves existing SQL text callers while
+allowing applications to construct query structure with SQLAlchemy. SQLAlchemy
+`Select` expressions are intended for direct Python use; YAML configuration
+continues to accept SQL text only.
 
-When `batch_size` is omitted, a non-empty query result is materialized as one `Batch`. When a positive `batch_size` is configured, `SqlSource.read()` enables SQLAlchemy result streaming with `yield_per` and yields batches bounded by that row count. The result and connection remain open while the iterator is consumed and are closed on completion, early termination, or failure. This is cursor-based result streaming, not keyset pagination or a guarantee that every database dialect uses server-side cursors. A query returning no rows produces an empty iterable, not a zero-row batch. Duplicate result-column names are rejected because conversion through row mappings would otherwise make the result ambiguous. Arrow itself can represent duplicate field names.
-
-Use named bind parameters for values:
+Optional `parameters` supplies a mapping of values that SQLAlchemy binds
+separately from the SQL statement. Use named bind parameters for values in
+SQL text:
 
 ```python
 source = SqlSource(
@@ -53,14 +57,127 @@ source = SqlSource(
 )
 ```
 
-Do not build value predicates using f-strings or string concatenation. Binding protects the value boundary; it does not bind SQL syntax such as a table name, column name, operator, or sort direction.
+The same separation applies to SQLAlchemy Core expressions:
+
+```python
+from sqlalchemy import bindparam, select
+
+query = (
+    select(orders.c.id, orders.c.amount)
+    .where(orders.c.status == bindparam("status"))
+    .order_by(orders.c.id)
+)
+
+source = SqlSource(
+    engine,
+    query,
+    parameters={"status": "ready"},
+)
+```
+
+Do not build value predicates using f-strings, string concatenation, or other
+interpolation of untrusted values. Once a value has been incorporated into SQL
+text, parsing cannot reliably determine whether it was intended as SQL syntax
+or was injected. Raw SQL passed to `SqlSource` is trusted query structure,
+not a sanitization interface.
+
+SQL identifiers, such as table names and column names, cannot be supplied as
+ordinary bound values. When selecting identifiers dynamically, choose
+SQLAlchemy table/column objects from an application-controlled allowlist:
+
+```python
+approved_tables = {
+    "orders": orders_table,
+    "customers": customers_table,
+}
+
+selected_table = approved_tables[requested_table]
+query = select(selected_table.c.id)
+source = SqlSource(engine, query)
+```
+
+The allowlist determines which identifiers the application permits. SQLAlchemy
+quotes identifiers for the selected dialect, but quoting by itself does not
+authorize access to a table or column.
+
+#### Structural read-only policy
+
+At construction, `SqlSource` validates the query using SQLGlot and the parser
+dialect corresponding to the supplied SQLAlchemy engine. The supported
+SQLAlchemy dialects are SQLite and PostgreSQL. An unsupported dialect, a
+parser failure, or a query containing more than one statement fails closed
+before query execution.
+
+The policy permits a single read-only `SELECT` or set-operation query,
+including common table expressions (ordinary and recursive), joins,
+subqueries, unions/intersections/other set operations, aggregates, window
+functions, bound parameters, and quoted or schema-qualified identifiers.
+
+It rejects root statements other than permitted SELECT structures and
+prohibited operations nested inside them. This includes INSERT, UPDATE,
+DELETE, MERGE, DDL, data-modifying CTEs, SELECT INTO, row-locking clauses,
+transaction-management statements, and session/database configuration
+commands such as SET and PRAGMA. The policy is applied to SQLAlchemy
+`Select` expressions as well as SQL text, including their textual SQL
+fragments.
+
+SQLGlot is used to inspect query structure against this application-defined
+policy. It is not the authoritative database syntax validator, an SQL
+sanitizer, an injection detector, or a complete SQL sandbox. The database
+still validates actual syntax, object existence, permissions, and execution
+semantics. A syntactically valid SELECT may also call a database function with
+side effects; ETLRelay does not inspect or certify function or stored-procedure
+implementations.
+
+#### Database-level read-only enforcement
+
+Structural validation is backed by database-level restrictions for the
+supported dialects:
+
+- **PostgreSQL:** each source query runs in a transaction configured with
+  SQLAlchemy's PostgreSQL `postgresql_readonly=True` execution option before
+  the transaction begins. PostgreSQL rejects ordinary data-modifying
+  statements that reach that transaction.
+- **SQLite:** `SqlSource` reads the connection's existing
+  `PRAGMA query_only` value, enables `query_only` before executing the
+  query, and restores the original value during cleanup. If restoration
+  fails, the SQLAlchemy connection is invalidated rather than returned to
+  the pool in an unknown state.
+
+SQLite's `PRAGMA query_only` is a connection-level guard against ordinary
+database writes; it is not equivalent to opening the database file with
+filesystem-level read-only permissions and should not be treated as the
+database authorization boundary. Use operating-system file permissions as
+an additional control where appropriate.
+
+These protections do not replace database least privilege. Configure database
+accounts with access only to the schemas, tables, and views required by the
+application. Applications remain responsible for authorization to sensitive
+records and for evaluating any SQL functions that may have external side
+effects.
+
+Optional `batch_size` enables incremental result consumption with batches
+no larger than the configured positive row count. When `batch_size` is
+omitted, the complete result is materialized as one batch. An optional
+`schema` establishes the canonical Arrow schema; when omitted, the schema
+is inferred using the source's normal contract.
+
+When a positive `batch_size` is configured, `SqlSource.read()` enables
+SQLAlchemy result streaming with `yield_per` and yields batches bounded by
+that row count. The result and connection remain open while the iterator is
+consumed and are closed on completion, early termination, or failure. This is
+cursor-based result streaming, not keyset pagination or a guarantee that
+every database dialect uses server-side cursors. A query returning no rows
+produces an empty iterable, not a zero-row batch. Duplicate result-column
+names are rejected because conversion through row mappings would otherwise
+make the result ambiguous. Arrow itself can represent duplicate field names.
 
 `SqlSource` closes its SQLAlchemy result after retrieving rows, including
-when result validation or iteration fails. Its connection is also released
-on success or failure.
-
-Arrow conversion occurs after the query result has been materialized.
-The caller's engine remains open and is never disposed by `SqlSource`.
+when result validation or iteration fails. SQLite connection state is restored
+before a connection is returned to the pool; if it cannot be restored, the
+connection is invalidated. PostgreSQL transactions are completed by the
+transaction context. The caller's engine remains open and is never disposed
+by `SqlSource`.
 
 ### `SqlSink`
 
@@ -111,11 +228,15 @@ integration coverage for SQLite and PostgreSQL:
 | SQLite | `sqlite+pysqlite` / Python's SQLite driver | SQLite supplied by the test runtime | Shared SQL source and sink integration tests, plus the SQL round-trip test |
 | PostgreSQL | `postgresql+psycopg` / Psycopg 3 (synchronous) | PostgreSQL 15, 16, 17, and 18 | Shared SQL source and sink integration tests, PostgreSQL-specific tests, and the SQL round-trip test |
 
-SQLite remains the self-contained reference backend. PostgreSQL 15 is the
-baseline for the PostgreSQL integration matrix; CI also verifies PostgreSQL
-16–18. These results establish the tested combinations above, not universal
-compatibility with every SQLAlchemy dialect, server version, driver, or database
-type. Other database backends require their own integration verification.
+SQLite remains the self-contained reference backend. Its real-database
+unit tests verify `query_only` write rejection, state restoration, pooled
+connection reuse, and cleanup failure handling. PostgreSQL 15 is the baseline
+for the PostgreSQL integration matrix; CI also verifies PostgreSQL 16–18,
+including source-level read-only transaction enforcement. These results
+establish the tested combinations above, not universal compatibility with
+every SQLAlchemy dialect, server version, driver, or database type. Other
+database backends fail closed in `SqlSource` until they have explicit parser
+and execution-enforcement support.
 
 ### PostgreSQL installation
 

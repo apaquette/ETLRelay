@@ -104,29 +104,94 @@ Applications and deployments must protect environment values, process permission
 
 Third-party libraries and application-provided logging handlers may disclose information outside ETLRelay's controlled diagnostics.
 
-## SQL parameterization and authorization
+## SQL query construction, read-only policy, and authorization
 
-`SqlSource` supports SQLAlchemy bound parameters for SQL values. Parameter values are sent as data rather than interpolated into the query string.
+`SqlSource` accepts caller-authored SQL text and SQLAlchemy Core `Select`
+expressions. SQL text remains supported for existing callers; structured
+`Select` expressions allow applications to construct query structure using
+SQLAlchemy rather than interpolating identifiers into SQL strings.
 
-Use bound parameters for variable query values. Do not construct SQL by concatenating untrusted values into query text.
+### Values and identifiers
 
-SQL identifiers, such as table names and column names, cannot be supplied as ordinary bound values. When dynamically constructing SQL identifiers, use trusted allowlists and appropriate SQLAlchemy APIs.
+Supply variable query values through SQLAlchemy bound parameters. Bound values
+are sent separately from the SQL statement:
 
-`SqlSink` uses SQLAlchemy statement construction and works with existing destination tables. It validates batch column names and uses SQLAlchemy's handling of SQL identifiers.
+```python
+source = SqlSource(
+    engine,
+    "SELECT id FROM customers WHERE email = :email",
+    parameters={"email": requested_email},
+)
+```
 
-These behaviors reduce risks associated with unsafe SQL string construction, but they do not establish a SQL authorization policy.
+Do not concatenate or interpolate untrusted values into SQL text. Parsing
+cannot reliably detect an injection condition that has already become part
+of a syntactically valid query. SQL text supplied to `SqlSource` must be
+trusted query structure; the parser is not an SQL sanitizer or an injection
+detector.
 
-`SqlSource` accepts caller-authored SQL query text. ETLRelay does not analyze queries to determine whether they are safe, read-only, efficient, or authorized.
+SQL identifiers, including table and column names, are not ordinary bound
+values. When identifiers must be selected dynamically, use SQLAlchemy Core
+objects selected from explicit application-controlled allowlists. Identifier
+quoting prevents syntax ambiguity but does not establish authorization.
 
-The configured database account determines which operations the database permits. Apply least-privilege database credentials and review any SQL accepted from external users.
+### Structural query validation
 
-### Supported database scope
+Before execution, `SqlSource` uses SQLGlot to parse the supplied query using
+the parser dialect associated with the SQLAlchemy engine. SQLite and
+PostgreSQL are the supported dialects; unsupported dialects fail closed.
 
-SQLite is the reference integration-test backend.
+The policy permits a single read-only SELECT or set-operation statement,
+including CTEs, recursive CTEs, joins, subqueries, aggregates, window
+functions, and quoted or schema-qualified identifiers. It rejects multiple
+statements, DML, DDL, data-modifying CTEs, SELECT INTO, row-locking clauses,
+transaction-management statements, session/database configuration commands,
+and prohibited nested operations. The same structural policy is applied to
+SQLAlchemy `Select` expressions, including textual fragments they contain.
 
-Other SQLAlchemy dialects require their corresponding drivers, suitable database permissions, and independent testing.
+SQLGlot inspection is an application-defined structural policy, not the
+database's authoritative syntax or permission check. The database validates
+the actual SQL, object existence, permissions, and execution semantics.
+Passing structural validation does not mean a query is authorized, harmless,
+or suitable for untrusted callers.
 
-`SqlSink` provides append-only writes to existing tables. It does not implement table creation, schema migration, replacement, upserts, or database-level authorization controls.
+### Database-level enforcement
+
+Structural validation is backed by a database-level read-only mechanism:
+
+- **PostgreSQL:** source queries run inside transactions configured with
+  SQLAlchemy's `postgresql_readonly=True` option before transaction startup.
+  PostgreSQL enforces the read-only transaction when statements reach the
+  database.
+- **SQLite:** `SqlSource` enables `PRAGMA query_only` on the source
+  connection before execution and restores the connection's previous setting
+  during cleanup. If the setting cannot be restored, the connection is
+  invalidated so it is not reused in an unknown state.
+
+SQLite's `query_only` pragma is a connection-level protection against
+ordinary database writes. It is not filesystem-level read-only access and
+does not replace operating-system permissions on the database file. Other
+SQLAlchemy dialects are not silently allowed to run without an explicit
+read-only policy and enforcement mechanism.
+
+### Authorization and remaining trust boundaries
+
+Read-only transactions and connection settings do not replace database
+authorization. Configure database accounts with access only to the schemas,
+tables, and views the application requires. The application remains
+responsible for controlling access to sensitive records and any row-level
+authorization rules.
+
+A SELECT can invoke database functions, operators, or extensions whose
+implementations may have external side effects or access resources outside
+the query's apparent structure. ETLRelay does not inspect or certify arbitrary
+function or stored-procedure implementations. Do not treat SQLGlot validation
+or database read-only mode as a complete SQL sandbox for arbitrary untrusted
+queries.
+
+`SqlSink` is separate from this source-side read-only policy. It retains its
+existing append-only behavior against existing destination tables; it is not
+made read-only by the `SqlSource` restrictions.
 
 ## Error handling and logging
 

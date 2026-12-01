@@ -1,5 +1,7 @@
 """Contract tests for SQL source configuration validation."""
 
+from unittest.mock import Mock
+
 import pytest
 
 from etlrelay.config.sources import SqlSourceConfigValidator
@@ -44,6 +46,22 @@ def test_does_not_resolve_environment_variable(
     config["connection_url_env"] = "ETLRELAY_TEST_UNSET_DATABASE_URL"
 
     assert validator.validate(config, "source") == []
+
+
+def test_query_validation_is_deferred_until_engine_dialect_is_available(
+    validator: SqlSourceConfigValidator,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Validate the YAML contract without resolving or inferring a database dialect."""
+    query_validator = Mock()
+    monkeypatch.setattr(
+        "etlrelay.config.sql_models.SqlSource.validate_query",
+        query_validator,
+    )
+
+    assert validator.validate(valid_source(), "source") == []
+
+    query_validator.assert_not_called()
 
 
 def test_requires_type_connection_variable_and_query(

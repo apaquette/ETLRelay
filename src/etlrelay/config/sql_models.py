@@ -2,7 +2,10 @@
 
 The models define the bounded YAML contract for SQL components. They are
 shared by the leaf validators and component factories so configuration is
-validated and materialized consistently before runtime construction.
+validated and materialized consistently before runtime construction. SQL
+syntax and dialect-specific policy validation are deferred until a runtime
+SQLAlchemy engine is available; configuration validation does not resolve
+environment-variable references or create engines.
 """
 
 from __future__ import annotations
@@ -178,10 +181,8 @@ class SqlSourceConfigModel:
             errors.append(f"{path}.connection_url_env must name a valid environment variable.")
 
         query = mapping["query"]
-        if not isinstance(query, str):
+        if not isinstance(query, str) or not query.strip():
             errors.append(f"{path}.query must be a non-empty string.")
-        else:
-            errors.extend(_rebase_errors(SqlSource.validate_query(query), "source", path))
 
         parameters = mapping.get("parameters")
         errors.extend(_rebase_errors(SqlSource.validate_parameters(parameters), "source", path))

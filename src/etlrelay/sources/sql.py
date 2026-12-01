@@ -6,14 +6,31 @@ from contextlib import contextmanager
 from typing import Any
 
 import pyarrow as pa
-from sqlalchemy import CursorResult, Select, text
+import sqlglot
+from sqlalchemy import CursorResult, Dialect, Select, text
 from sqlalchemy.engine import Engine
+from sqlglot import ErrorLevel, exp
+from sqlglot.errors import ParseError
 
 from etlrelay.core import Batch
 from etlrelay.validation.sql import validate_engine as _validate_engine
 from etlrelay.validation.sql import validate_unique_columns
 
 logger = logging.getLogger(__name__)
+
+SUPPORTED_DIALECTS = {
+    "sqlite": "sqlite",
+    "postgresql": "postgres",
+}
+
+_FORBIDDEN_DML = (
+    exp.Insert,
+    exp.Update,
+    exp.Delete,
+    exp.Merge,
+    exp.Into,
+    exp.Lock,
+)
 
 
 class SqlSource:
@@ -97,6 +114,7 @@ class SqlSource:
         self._parameters = parameters
         self._batch_size = batch_size
         self._schema = schema
+        self._dialect = engine.dialect
 
         self._validate()
 
@@ -261,7 +279,7 @@ class SqlSource:
         """
         errors = []
         errors.extend(self.validate_engine(self._engine))
-        errors.extend(self.validate_query(self._query))
+        errors.extend(self.validate_query(self._query, self._dialect))
         errors.extend(self.validate_parameters(self._parameters))
         errors.extend(self.validate_batch_size(self._batch_size))
         errors.extend(self.validate_schema(self._schema))
@@ -281,6 +299,10 @@ class SqlSource:
 
         When streaming is enabled, SQLAlchemy's ``yield_per`` execution option
         is configured using the source's batch size before query execution.
+        PostgreSQL connections use a read-only transaction. SQLite connections
+        enable ``PRAGMA query_only`` for the operation and restore the previous
+        connection setting before returning the connection to its pool. If that
+        setting cannot be restored, the connection is invalidated.
 
         Args:
             streaming: Whether to configure SQLAlchemy's streaming execution
@@ -300,34 +322,60 @@ class SqlSource:
             context manager. The engine itself is not disposed.
         """
         with self._engine.connect() as connection:
+            execution_options = {}
             if streaming:
-                connection.execution_options(yield_per=self._batch_size)
+                execution_options["yield_per"] = self._batch_size
 
-            statement = self._query
+            if self._dialect.name == "postgresql":
+                execution_options["postgresql_readonly"] = True
 
-            if isinstance(statement, str):
-                statement = text(statement)
+            connection.execution_options(**execution_options)
 
-            result = connection.execute(
-                statement,
-                self._parameters,
-            )
-            try:
-                column_names = list(result.keys())
-                self._validate_column_names(column_names)
+            with connection.begin():
+                previous_query_only = None
+                result = None
 
-                if self._schema is not None and column_names != self._schema.names:
-                    raise ValueError(
-                        "Incompatible names or ordering: "
-                        f"expected {self._schema.names}, got {column_names}"
+                try:
+                    if self._dialect.name == "sqlite":
+                        previous_query_only = connection.exec_driver_sql(
+                            "PRAGMA query_only"
+                        ).scalar_one()
+                        connection.exec_driver_sql("PRAGMA query_only = ON")
+
+                    statement = self._query
+
+                    if isinstance(statement, str):
+                        statement = text(statement)
+
+                    result = connection.execute(
+                        statement,
+                        self._parameters,
                     )
+                    column_names = list(result.keys())
+                    self._validate_column_names(column_names)
 
-                yield result
-            finally:
-                result.close()
+                    if self._schema is not None and column_names != self._schema.names:
+                        raise ValueError(
+                            "Incompatible names or ordering: "
+                            f"expected {self._schema.names}, got {column_names}"
+                        )
+                    yield result
+                finally:
+                    try:
+                        if result is not None:
+                            result.close()
+                    finally:
+                        if self._dialect.name == "sqlite" and previous_query_only is not None:
+                            try:
+                                connection.exec_driver_sql(
+                                    f"PRAGMA query_only = {int(previous_query_only)}"
+                                )
+                            except BaseException as exc:
+                                connection.invalidate(exc)
+                                raise
 
     @staticmethod
-    def validate_query(query: Any) -> list[str]:
+    def validate_query(query: Any, dialect: Dialect | None) -> list[str]:
         """Validate a SQL query.
 
         Args:
@@ -339,18 +387,56 @@ class SqlSource:
             validation error messages.
 
         Note:
-            This method validates the query's accepted type and, for SQL strings,
-            that the query is non-empty. It does not validate SQL syntax, query
-            semantics, or whether the query is safe to execute.
+            SQLGlot parses the query using the engine's supported dialect and
+            enforces a single-statement, read-only SELECT policy, including
+            nested query expressions. SQLAlchemy Select expressions are compiled
+            with that dialect before inspection.
+
+            This is structural policy validation, not database authorization,
+            a complete SQL sandbox, or an SQL injection detector. It does not
+            determine whether referenced objects are authorized, whether the
+            database will accept the query, or whether called functions have
+            external side effects. SQL structure must be trusted; untrusted
+            values must be supplied through bound parameters.
         """
-        errors = []
-        if (
-            not isinstance(query, Select)
-            and not isinstance(query, str)
-            or (isinstance(query, str) and not query.strip())
+        if not isinstance(query, (Select, str)) or (isinstance(query, str) and not query.strip()):
+            return ["source.query must be a non-empty SQL string or SQLAlchemy Select expression."]
+
+        if dialect is None:
+            return ["Unable to determine the SQLAlchemy dialect."]
+
+        sqlglot_dialect = SUPPORTED_DIALECTS.get(dialect.name)
+
+        if sqlglot_dialect is None:
+            supported = ", ".join(SUPPORTED_DIALECTS)
+            return [f"Unsupported dialect: {dialect.name}. Must be: {supported}"]
+
+        query_text: str
+
+        if isinstance(query, Select):
+            compiled = query.compile(dialect=dialect)
+            query_text = str(compiled)
+        else:
+            query_text = query
+
+        try:
+            statements = sqlglot.parse(
+                sql=query_text, read=sqlglot_dialect, error_level=ErrorLevel.IMMEDIATE
+            )
+        except ParseError:
+            return ["source.query contains invalid SQL syntax."]
+
+        if len(statements) != 1 or statements[0] is None:
+            return ["source.query must provide exactly one statement."]
+
+        if any(
+            not isinstance(statement, (exp.Select, exp.SetOperation))
+            or any(statement.find(node_type) for node_type in _FORBIDDEN_DML)
+            for statement in statements
         ):
-            errors.append("source.query must be a non-empty string.")
-        return errors
+            return ["source.query must be a read-only SELECT statement."]
+
+        return []
 
     @staticmethod
     def validate_parameters(parameters: Any | None) -> list[str]:
