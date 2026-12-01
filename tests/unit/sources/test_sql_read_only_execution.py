@@ -1,6 +1,7 @@
 """Unit tests for database-level read-only SQL execution."""
 
 from unittest.mock import MagicMock
+from types import GeneratorType
 
 import pytest
 from sqlalchemy import create_engine, event, text
@@ -180,6 +181,9 @@ def test_sqlite_resets_query_only_when_streaming_iterator_is_closed_early() -> N
             "SELECT id FROM records ORDER BY id",
             batch_size=1,
         ).read()
+
+        # Streaming mode must return a generator so consumers can close it early.
+        assert isinstance(batches, GeneratorType)
 
         first_batch = next(batches)
         assert first_batch.table.to_pylist() == [{"id": 1}]
