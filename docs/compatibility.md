@@ -7,6 +7,16 @@ and [CLI reference](cli-reference.md) define the behavior covered by this policy
 
 ## Stable public contract
 
+## Supported Python versions
+
+ETLRelay v1.1.0 supports CPython 3.12, 3.13, 3.14, and 3.15. Package metadata
+uses the range >=3.12,<3.16; CPython 3.12 remains the default development
+interpreter. The full pytest/quality suite runs on Ubuntu with Python 3.12.
+CI additionally installs and smoke-tests both the wheel and source distribution
+on Ubuntu/Python 3.13, 3.14, and 3.15, plus macOS and Windows/Python 3.12.
+These are the declared, verified combinations; other platform/version pairs
+are not implied by this support statement.
+
 | Surface | Compatibility commitment |
 | --- | --- |
 | Python API | Documented public import paths, names, constructors, arguments, protocol signatures, return values, and documented exception types/conditions remain compatible within a major release. |
