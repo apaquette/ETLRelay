@@ -189,8 +189,8 @@ table must already exist and accept the output columns.
 From the repository root, run:
 
 ~~~bash
-etlrelay validate examples/configuration/postgresql_batched_pipeline.yaml
-etlrelay run examples/configuration/postgresql_batched_pipeline.yaml
+etlrelay validate examples/configuration/postgresql/postgresql_batched_pipeline.yaml
+etlrelay run examples/configuration/postgresql/postgresql_batched_pipeline.yaml
 ~~~
 
 validate checks YAML structure and component settings. It does not resolve
