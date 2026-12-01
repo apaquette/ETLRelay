@@ -1,7 +1,7 @@
 """Unit tests for database-level read-only SQL execution."""
 
-from unittest.mock import MagicMock
 from types import GeneratorType
+from unittest.mock import MagicMock
 
 import pytest
 from sqlalchemy import create_engine, event, text
