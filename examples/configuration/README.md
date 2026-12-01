@@ -1,6 +1,6 @@
 # YAML Configuration Examples
 
-These nine YAML files exercise every supported schema-v1 source/sink combination using CSV, Parquet, and SQLite:
+These nine local YAML files exercise schema-v1 source/sink combinations using CSV, Parquet, and SQLite. A separate PostgreSQL example demonstrates a batched SQL source and append-only SQL sink:
 
 | File | Source | Sink |
 |---|---|---|
@@ -12,7 +12,8 @@ These nine YAML files exercise every supported schema-v1 source/sink combination
 | `parquet_to_sql.yaml` | Parquet file | SQL table |
 | `sql_to_csv.yaml` | SQL query | CSV file |
 | `sql_to_parquet.yaml` | SQL query | Parquet file |
-| `sql_to_sql.yaml` | SQL query | SQL table |
+| `sql_to_sql.yaml` | SQLite SQL query | SQLite SQL table |
+| `postgresql_batched_pipeline.yaml` | PostgreSQL SQL query with batch_size 500 | PostgreSQL SQL table (requires the optional postgres extra) |
 
 Run from the repository root. The data-preparation script recreates the sample files and both SQLite databases (including the existing target table):
 
@@ -71,3 +72,41 @@ $env:ETLRELAY_SINK_DATABASE_URL = "sqlite:///examples/configuration/data/sink.db
 Use the same example commit as the installed candidate. `validate` reads and
 checks configuration but does not create outputs, build runtime components, or
 resolve SQL environment values. Build preflight belongs to `run`.
+
+
+## PostgreSQL batching example
+
+The PostgreSQL example is separate from the nine self-contained SQLite/file
+examples. It reads from an existing PostgreSQL source table and appends to an
+existing destination table. It uses Psycopg 3 through the optional package
+extra and obtains URLs from environment variables:
+
+~~~bash
+python -m pip install 'etlrelay[postgres]'
+export ETLRELAY_SOURCE_DATABASE_URL='postgresql+psycopg://user:password@localhost:5432/source_db'
+export ETLRELAY_SINK_DATABASE_URL='postgresql+psycopg://user:password@localhost:5432/target_db'
+~~~
+
+The URLs above are placeholders. Inject real secrets through your runtime
+environment or secret manager; do not commit credentials to YAML or source
+control.
+
+The example expects etlrelay_source_records in the source database and
+etlrelay_target_records in the destination database. Create compatible
+tables using the supplied postgresql_setup.sql script against the appropriate
+database, then run:
+
+~~~bash
+etlrelay validate examples/configuration/postgresql_batched_pipeline.yaml
+etlrelay run examples/configuration/postgresql_batched_pipeline.yaml
+~~~
+
+The source selects rows with a bound state parameter and requests batches
+of at most 500 rows. The sink appends to the existing destination table.
+Repeated runs append duplicate output rows; reset or isolate the destination
+table when comparing repeated demonstrations. validate checks the YAML
+structure and fields but does not connect to PostgreSQL; connection-variable
+preflight and database execution occur during run.
+
+This example is intended for a disposable demonstration database, not as a
+database migration or production table-provisioning procedure.
