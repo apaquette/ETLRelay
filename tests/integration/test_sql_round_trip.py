@@ -209,6 +209,7 @@ class TestSqlRoundTrip:
         assert all(isinstance(batch, Batch) for batch in batches)
         assert all(batch.table.column_names == ["id", "description", "amount"] for batch in batches)
 
+
 SQL_INJECTION_PAYLOADS = [
     "' OR '1'='1",
     "' OR 1=1 --",
@@ -322,9 +323,7 @@ class TestSqlInjectionRegression:
         """Text fragments in a Select expression still use separate bind values."""
         _seed_sql_injection_records(sql_engine)
         transactions = table("transactions", column("id"))
-        query = select(transactions.c.id).where(
-            text("description = :description")
-        )
+        query = select(transactions.c.id).where(text("description = :description"))
 
         source = SqlSource(
             sql_engine,
@@ -353,13 +352,9 @@ class TestSqlInjectionRegression:
 
         source = SqlSource(
             sql_engine,
-            (
-                "SELECT id FROM transactions "
-                "WHERE description = :description OR amount = :amount"
-            ),
+            ("SELECT id FROM transactions WHERE description = :description OR amount = :amount"),
             parameters={"description": payload, "amount": -9999.0},
         )
 
         assert list(source.read()) == []
         _assert_sql_injection_records_intact(sql_engine)
-
