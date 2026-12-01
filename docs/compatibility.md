@@ -25,7 +25,7 @@ package does not provide an umbrella re-export API.
 `TabularReader` and `TabularWriter` are the public tabular protocols.
 `KeyValueReader` reads a mapping-shaped document and remains separate from row
 records. The former `Reader`/`Writer` class names were removed in v0.9.0 and are
-not restored by v1.0.0. See the [migration guide](development/migration-v0.9.0.md)
+not restored by later v1.x releases. See the [migration guide](development/migration-v0.9.0.md)
 when upgrading from earlier releases. No code or YAML migration is needed from v0.9.0 to v1.0.0. Applications
 upgrading from v1.0.1 also require no migration; batch_size is optional and
 YAML schema version 1 is retained.
