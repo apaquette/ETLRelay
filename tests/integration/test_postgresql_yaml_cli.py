@@ -9,9 +9,11 @@ from uuid import uuid4
 import pytest
 import yaml
 from sqlalchemy import create_engine, text
+from sqlalchemy.exc import DBAPIError
 from typer.testing import CliRunner
 
 import etlrelay.cli as cli
+from etlrelay.sources import SqlSource
 
 runner = CliRunner()
 
@@ -92,4 +94,64 @@ def test_postgresql_yaml_pipeline_executes_through_cli(
         with engine.begin() as connection:
             connection.execute(text(f'DROP TABLE IF EXISTS "{sink_table}"'))
             connection.execute(text(f'DROP TABLE IF EXISTS "{source_table}"'))
+        engine.dispose()
+
+
+
+def test_postgresql_source_rejects_writes_and_restores_pool_connection(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Verify PostgreSQL itself rejects source writes and pooled connections recover."""
+    url = os.environ.get("ETLRELAY_TEST_POSTGRES_URL")
+    if not url:
+        pytest.skip("ETLRELAY_TEST_POSTGRES_URL is not set")
+
+    table_name = f"etlrelay_read_only_{uuid4().hex}"
+    engine = create_engine(url)
+
+    try:
+        with engine.begin() as connection:
+            connection.execute(
+                text(f'CREATE TABLE "{table_name}" (id BIGINT PRIMARY KEY)')
+            )
+            connection.execute(
+                text(f'INSERT INTO "{table_name}" (id) VALUES (1)')
+            )
+
+        # Bypass SQLGlot policy to prove that the database transaction itself
+        # rejects a write if it reaches PostgreSQL execution.
+        monkeypatch.setattr(
+            SqlSource,
+            "validate_query",
+            staticmethod(lambda _query, _dialect: []),
+        )
+        source = SqlSource(
+            engine,
+            f'DELETE FROM "{table_name}" WHERE id = 1 RETURNING id',
+        )
+
+        with pytest.raises(DBAPIError):
+            list(source.read())
+
+        # The failed source transaction must not modify the row.
+        with engine.connect() as connection:
+            rows = connection.execute(
+                text(f'SELECT id FROM "{table_name}" ORDER BY id')
+            ).scalars().all()
+        assert rows == [1]
+
+        # A later borrower should receive a normal writable transaction.
+        with engine.begin() as connection:
+            connection.execute(
+                text(f'INSERT INTO "{table_name}" (id) VALUES (2)')
+            )
+
+        with engine.connect() as connection:
+            rows = connection.execute(
+                text(f'SELECT id FROM "{table_name}" ORDER BY id')
+            ).scalars().all()
+        assert rows == [1, 2]
+    finally:
+        with engine.begin() as connection:
+            connection.execute(text(f'DROP TABLE IF EXISTS "{table_name}"'))
         engine.dispose()
