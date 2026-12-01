@@ -319,6 +319,24 @@ class TestSqlSourceSelectExpressions:
         with pytest.raises(KeyError):
             approved_tables["unapproved_table"]
 
+    def test_rejects_select_expression_with_data_modifying_cte(
+        self,
+        engine_for_dialect: Callable[[str], Engine],
+    ) -> None:
+        """Reject DML hidden inside a CTE attached to a SQLAlchemy Select."""
+        deleted = (
+            text("DELETE FROM customers WHERE id = 1 RETURNING id")
+            .columns(column("id"))
+            .cte("deleted")
+        )
+        query = select(literal(1)).add_cte(deleted)
+        engine = engine_for_dialect("postgresql")
+
+        with pytest.raises(ValueError):
+            SqlSource(engine, query)
+
+        _assert_no_connection(engine)
+
     @pytest.mark.parametrize("dialect", ["sqlite", "postgresql"])
     def test_rejects_select_expression_with_multiple_statement_text_fragment(
         self,
