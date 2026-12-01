@@ -17,6 +17,7 @@ from sqlalchemy import (
     bindparam,
     column,
     create_engine,
+    event,
     select,
     table,
     text,
@@ -255,13 +256,34 @@ class TestSqlInjectionRegression:
         """Injection-shaped values cannot broaden a raw SQL equality predicate."""
         _seed_sql_injection_records(sql_engine)
 
-        source = SqlSource(
-            sql_engine,
-            "SELECT id FROM transactions WHERE description = :description",
-            parameters={"description": payload},
-        )
+        captured_statements: list[tuple[str, object]] = []
 
-        assert list(source.read()) == []
+        def capture_bound_parameters(
+            _connection: object,
+            _cursor: object,
+            statement: str,
+            parameters: object,
+            _context: object,
+            _executemany: bool,
+        ) -> None:
+            captured_statements.append((statement, parameters))
+
+        event.listen(sql_engine, "before_cursor_execute", capture_bound_parameters)
+        try:
+            source = SqlSource(
+                sql_engine,
+                "SELECT id FROM transactions WHERE description = :description",
+                parameters={"description": payload},
+            )
+
+            assert list(source.read()) == []
+        finally:
+            event.remove(sql_engine, "before_cursor_execute", capture_bound_parameters)
+
+        assert len(captured_statements) == 1
+        statement, bound_parameters = captured_statements[0]
+        assert payload not in statement
+        assert payload in str(bound_parameters)
         _assert_sql_injection_records_intact(sql_engine)
 
     @pytest.mark.parametrize("payload", SQL_INJECTION_PAYLOADS)
