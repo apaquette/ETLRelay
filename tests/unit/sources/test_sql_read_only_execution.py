@@ -6,7 +6,7 @@ from unittest.mock import MagicMock
 import pytest
 from sqlalchemy import create_engine, event, text
 from sqlalchemy.dialects import postgresql
-from sqlalchemy.engine import Engine
+from sqlalchemy.engine import CursorResult, Engine
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.pool import QueuePool
 
@@ -153,6 +153,64 @@ def test_sqlite_resets_query_only_after_query_execution_failure(
         engine.dispose()
 
 
+def test_sqlite_resets_query_only_when_result_close_raises(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Restore connection state even when closing the SQL result raises."""
+    engine = _sqlite_engine()
+    original_close = CursorResult.close
+
+    def close_then_raise(result: CursorResult) -> None:
+        original_close(result)
+        if result.context.statement.lstrip().upper().startswith("SELECT"):
+            raise RuntimeError("simulated result close failure")
+
+    try:
+        with monkeypatch.context() as patch:
+            patch.setattr(CursorResult, "close", close_then_raise)
+
+            with pytest.raises(RuntimeError, match="simulated result close failure"):
+                list(SqlSource(engine, "SELECT 1 AS value").read())
+
+        # A result-close failure must not leave query_only enabled on the pooled
+        # SQLite connection.
+        assert _sqlite_query_only(engine) == 0
+    finally:
+        engine.dispose()
+
+
+def test_sqlite_discards_connection_when_query_only_cannot_be_restored() -> None:
+    """Do not return a connection with query_only enabled to the pool."""
+    engine = _sqlite_engine()
+
+    @event.listens_for(engine, "before_cursor_execute")
+    def fail_query_only_reset(
+        _connection,
+        _cursor,
+        statement,
+        _parameters,
+        _context,
+        _executemany,
+    ) -> None:
+        if statement.strip().upper() == "PRAGMA QUERY_ONLY = 0":
+            raise RuntimeError("simulated query_only reset failure")
+
+    invalidated_connections: list[bool] = []
+
+    @event.listens_for(engine, "invalidate")
+    def observe_invalidation(_dbapi_connection, _connection_record, _exception) -> None:
+        invalidated_connections.append(True)
+
+    try:
+        with pytest.raises(RuntimeError, match="simulated query_only reset failure"):
+            list(SqlSource(engine, "SELECT 1 AS value").read())
+
+        assert invalidated_connections
+        assert _sqlite_query_only(engine) == 0
+    finally:
+        engine.dispose()
+
+
 def test_sqlite_resets_query_only_when_streaming_iterator_is_closed_early() -> None:
     """Restore connection state when a streaming consumer stops before exhaustion."""
     engine = _sqlite_engine()
@@ -247,10 +305,13 @@ def test_postgresql_source_configures_read_only_before_query_execution(
         for index, call in enumerate(connection.mock_calls)
         if call[0] == "execution_options" and call.kwargs.get("postgresql_readonly") is True
     )
+    begin_index = next(
+        index for index, call in enumerate(connection.mock_calls) if call[0] == "begin"
+    )
     execute_index = next(
         index for index, call in enumerate(connection.mock_calls) if call[0] == "execute"
     )
-    assert readonly_index < execute_index
+    assert readonly_index < begin_index < execute_index
 
     if batch_size is not None:
         assert any(
