@@ -207,3 +207,136 @@ class TestSqlRoundTrip:
 
         assert all(isinstance(batch, Batch) for batch in batches)
         assert all(batch.table.column_names == ["id", "description", "amount"] for batch in batches)
+
+SQL_INJECTION_PAYLOADS = [
+    "' OR '1'='1",
+    "' OR 1=1 --",
+    "admin' --",
+    "' UNION SELECT 999, 'injected', 0 --",
+    "'; DROP TABLE transactions; --",
+    "x' AND 1=CAST('x' AS INTEGER) --",
+]
+
+
+def _seed_sql_injection_records(engine: Engine) -> None:
+    """Insert ordinary rows used to detect query broadening or destructive effects."""
+    with engine.begin() as connection:
+        connection.execute(
+            text(
+                "INSERT INTO transactions (id, description, amount) "
+                "VALUES (:id, :description, :amount)"
+            ),
+            [
+                {"id": 1, "description": "Payment", "amount": 12.5},
+                {"id": 2, "description": "Refund", "amount": 30.0},
+            ],
+        )
+
+
+def _assert_sql_injection_records_intact(engine: Engine) -> None:
+    """Verify injection-shaped values neither modified nor removed table records."""
+    with engine.connect() as connection:
+        rows = connection.execute(
+            text("SELECT id, description FROM transactions ORDER BY id")
+        ).all()
+
+    assert rows == [(1, "Payment"), (2, "Refund")]
+
+
+class TestSqlInjectionRegression:
+    """Verify SQL values remain data across supported SQL source query forms."""
+
+    @pytest.mark.parametrize("payload", SQL_INJECTION_PAYLOADS)
+    def test_sql_text_bound_value_cannot_change_query_structure(
+        self,
+        sql_engine: Engine,
+        payload: str,
+    ) -> None:
+        """Injection-shaped values cannot broaden a raw SQL equality predicate."""
+        _seed_sql_injection_records(sql_engine)
+
+        source = SqlSource(
+            sql_engine,
+            "SELECT id FROM transactions WHERE description = :description",
+            parameters={"description": payload},
+        )
+
+        assert list(source.read()) == []
+        _assert_sql_injection_records_intact(sql_engine)
+
+    @pytest.mark.parametrize("payload", SQL_INJECTION_PAYLOADS)
+    def test_sqlalchemy_select_bound_value_cannot_change_query_structure(
+        self,
+        sql_engine: Engine,
+        payload: str,
+    ) -> None:
+        """Injection-shaped values remain bound in SQLAlchemy Core expressions."""
+        _seed_sql_injection_records(sql_engine)
+        transactions = table(
+            "transactions",
+            column("id"),
+            column("description"),
+        )
+        query = select(transactions.c.id).where(
+            transactions.c.description == bindparam("description")
+        )
+
+        source = SqlSource(
+            sql_engine,
+            query,
+            parameters={"description": payload},
+        )
+
+        assert list(source.read()) == []
+        _assert_sql_injection_records_intact(sql_engine)
+
+    @pytest.mark.parametrize("payload", SQL_INJECTION_PAYLOADS)
+    def test_textual_select_fragment_keeps_injection_shaped_value_bound(
+        self,
+        sql_engine: Engine,
+        payload: str,
+    ) -> None:
+        """Text fragments in a Select expression still use separate bind values."""
+        _seed_sql_injection_records(sql_engine)
+        transactions = table("transactions", column("id"))
+        query = select(transactions.c.id).where(
+            text("description = :description")
+        )
+
+        source = SqlSource(
+            sql_engine,
+            query,
+            parameters={"description": payload},
+        )
+
+        assert list(source.read()) == []
+        _assert_sql_injection_records_intact(sql_engine)
+
+    @pytest.mark.parametrize(
+        "payload",
+        [
+            "' OR 1=1 --",
+            "'; DROP TABLE transactions; --",
+        ],
+        ids=["tautology", "stacked-statement"],
+    )
+    def test_multiple_bound_parameters_do_not_allow_predicate_injection(
+        self,
+        sql_engine: Engine,
+        payload: str,
+    ) -> None:
+        """A hostile value cannot rewrite predicates or append a second statement."""
+        _seed_sql_injection_records(sql_engine)
+
+        source = SqlSource(
+            sql_engine,
+            (
+                "SELECT id FROM transactions "
+                "WHERE description = :description OR amount = :amount"
+            ),
+            parameters={"description": payload, "amount": -9999.0},
+        )
+
+        assert list(source.read()) == []
+        _assert_sql_injection_records_intact(sql_engine)
+
