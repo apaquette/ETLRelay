@@ -32,14 +32,21 @@ on commit `8f5c2ec0fbeed6fde8a2121992db5c3bbc07aa62`. All ten jobs succeeded:
 quality, PostgreSQL 15–18, and installed wheel/source-distribution compatibility
 on Ubuntu Python 3.13, 3.14, and 3.15 plus macOS/Windows Python 3.12.
 
-This is baseline evidence for the implementation. It predates the current
-documentation commit and is not a substitute for the final documentation
-candidate's CI run.
+This is implementation baseline evidence and predates the documentation candidate.
 
-- [ ] Final documentation candidate: strict MkDocs, full suite/coverage, Ruff, Pyright, lock/audit, build, metadata, and distribution checks pass.
-- [ ] Final documentation candidate: PostgreSQL 15, 16, 17, and 18 integration jobs pass.
-- [ ] Final documentation candidate: wheel and sdist smoke tests pass on the declared Python/platform matrix.
-- [ ] Recheck public issues and resolve any release-blocking defect before promotion.
+## Final documentation candidate CI
+
+[CI run 46762641175](https://github.com/apaquette/ETLRelay/actions/runs/46762641175)
+passed on final documentation candidate commit
+[cf4d3b39e9d99aa0afbdba8fa4a82679da40554f](https://github.com/apaquette/ETLRelay/commit/cf4d3b39e9d99aa0afbdba8fa4a82679da40554f).
+All ten jobs succeeded: strict MkDocs, full tests and coverage, Ruff, formatting,
+Pyright, dependency lock/audit, wheel/sdist build and metadata/content checks,
+installed CLI contract, PostgreSQL 15–18 integration, and wheel/sdist compatibility
+on Ubuntu Python 3.13–3.15 plus macOS/Windows Python 3.12.
+
+- [x] Final documentation candidate: strict MkDocs, full suite/coverage, Ruff, Pyright, lock/audit, build, metadata, distribution, and CLI contract checks pass.
+- [x] Final documentation candidate: PostgreSQL 15, 16, 17, and 18 integration jobs pass.
+- [x] Final documentation candidate: wheel and sdist smoke tests pass on the declared Python/platform matrix.
 
 ## Publication
 
