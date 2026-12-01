@@ -357,16 +357,18 @@ class SqlSource:
                         )
                     yield result
                 finally:
-                    if self._dialect.name == "sqlite" and previous_query_only is not None:
-                        try:
-                            connection.exec_driver_sql(
-                                f"PRAGMA query_only = {int(previous_query_only)}"
-                            )
-                        except BaseException as exc:
-                            connection.invalidate(exc)
-                            raise
-                    if result is not None:
-                        result.close()
+                    try:
+                        if result is not None:
+                            result.close()
+                    finally:
+                        if self._dialect.name == "sqlite" and previous_query_only is not None:
+                            try:
+                                connection.exec_driver_sql(
+                                    f"PRAGMA query_only = {int(previous_query_only)}"
+                                )
+                            except BaseException as exc:
+                                connection.invalidate(exc)
+                                raise
 
     @staticmethod
     def validate_query(query: Any, dialect: Dialect | None) -> list[str]:
