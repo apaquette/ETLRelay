@@ -5,11 +5,12 @@ Post-v1.0 development expands the jobs users can complete: common databases,
 files and cloud storage; useful transformations; repeatable loads; and convenient,
 explicit configuration. The library and CLI remain independently usable.
 
-ETLRelay v1.0.0 establishes the stable release of the reviewed v0.9.0 runtime,
-YAML schema version 1, and documented Python/CLI interfaces. See the
-[release record](development/release-v1.0.0.md) for verification and release details.
-Planned additions below are outside the
-[v1.0 support policy](development/v1-scope.md) until implemented and released.
+ETLRelay v1.1.0 builds on the stable v1.0.0 runtime and YAML schema version 1
+with opt-in SQL result batching, verified PostgreSQL support, and a read-only
+SQL source policy. See the
+[v1.1.0 verification record](development/release-verification-v1.1.0.md) and
+[v1.0.0 release record](development/release-v1.0.0.md) for release evidence.
+Future additions below remain proposals until implemented and released.
 
 ## Release summary
 
@@ -24,7 +25,8 @@ Planned additions below are outside the
 | 0.7.0 | Released | Installed CLI for validation, execution, help, and version reporting |
 | 0.8.0 | Released | Security/operational controls, logging, cleanup, and artifact/compatibility checks |
 | 0.9.0 | Released | Feature freeze, tabular protocol naming, API review, and pipeline/failure/documentation verification |
-| 1.0.0 | Released | Stable compatibility policy and completed release documentation; runtime behavior retained from 0.9.0 |
+| 1.0.0 | Released | Stable compatibility policy and public runtime contracts |
+| 1.1.0 | Prepared for release | Opt-in SQL result batching, verified PostgreSQL 15–18 support through Psycopg 3, read-only SQL source policy, and CPython 3.15 compatibility |
 
 Earlier milestone detail is retained in the
 [tagged v0.9.0 roadmap](https://github.com/apaquette/ETLRelay/blob/v0.9.0/docs/roadmap.md)
@@ -48,7 +50,7 @@ representative examples, and reproducible verification.
 
 | Target | User outcome and selected scope | Main completion boundary / dependencies |
 | --- | --- | --- |
-| **1.1 — SQL scale and PostgreSQL** | Opt-in chunked SQL reads; verified PostgreSQL source/sink support | Stable cross-chunk schemas, driver buffering, early termination, cleanup, types and per-batch commits tested against a real PostgreSQL service. Preserve existing defaults. |
+| **1.1 — SQL scale and PostgreSQL** | **Delivered in v1.1.0** | Opt-in batches, consistent Arrow schemas, early-termination cleanup, Psycopg 3/PostgreSQL 15–18 integration, documented cursor behavior, and preserved defaults. |
 | **1.2 — Practical transformations** | Column casting; fill/drop nulls; string cleanup; date parsing; derived columns; richer explicit filters | Arrow-backed operations with documented null, overflow, timezone and invalid-value behavior. Restricted declarative operations, including membership, null tests and Boolean predicate composition; no arbitrary code evaluation. |
 | **1.3 — Directory inputs and file consolidation** | Read multiple files from a directory, select filenames with a regular expression, and combine their batches into one destination | Deterministic discovery/order; explicit recursion and no-match behavior; consistent format/schema; per-file cleanup and failure propagation. Verify multiple CSV/Parquet inputs to one output file or SQL destination through Python, YAML and CLI. |
 | **1.4 — S3 and MySQL-family databases** | S3 filesystem; verified MySQL and MariaDB reads/writes | Reuse SQL/storage contracts from 1.1. Test MySQL and MariaDB separately, using named driver/server versions. Verify cloud credentials, seekable Parquet reads, interrupted writes and cleanup. |

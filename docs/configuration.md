@@ -170,9 +170,9 @@ When `schema` is omitted or `null`, `SqlSource` infers its schema using the exis
 
 ### SQL result batching
 
-batch_size must be a positive integer. When omitted or null, SqlSource
+`batch_size` must be a positive integer. When omitted or `null`, `SqlSource`
 preserves the existing behavior: it materializes the complete query result into
-one Arrow-backed batch. With batch_size: 500, for example, it consumes the
+one Arrow-backed batch. With `batch_size: 500`, for example, it consumes the
 result incrementally and yields partitions containing at most 500 rows; the
 last partition may be smaller.
 
@@ -186,7 +186,7 @@ type. Schema and field metadata differences are ignored.
 
 Batched reads retain the database result and connection while iteration is
 active. They are released on exhaustion, failure, or generator closure. Code
-that stops early should explicitly close the iterator. batch_size limits
+that stops early should explicitly close the iterator. `batch_size` limits
 ETLRelay's application-level batch size; it is not a universal process-memory
 limit. See [SQL Source and Sink](architecture/sql_source_and_sink.md) for the
 SQLite and PostgreSQL driver-buffering findings.
