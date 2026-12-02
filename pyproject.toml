@@ -4,19 +4,20 @@ build-backend = "hatchling.build"
 
 [project]
 name = "etlrelay"
-version = "1.0.1"
+version = "1.1.0"
 description = "A lightweight, composable framework for building declarative ETL pipelines in Python."
 readme = "README.md"
-requires-python = ">=3.12,<3.15"
+requires-python = ">=3.12,<3.16"
 license = { text = "Apache-2.0" }
 authors = [
     { name = "Alex Paquette" }
 ]
 dependencies = [
-    "pyarrow>=23.0.1,<24",
+    "pyarrow>=26.0.1,<27",
     "pyyaml>=6,<7",
     "sqlalchemy>=2,<3",
-    "typer>=0.16,<1"
+    "typer>=0.16,<1",
+    "sqlglot>=30.35.0, <31",
 ]
 
 [project.scripts]
@@ -41,6 +42,9 @@ ci = [
     "pyright>=1.1,<2",
 ]
 
+[project.optional-dependencies]
+postgres = ["psycopg[binary]>=3.3.6,<4"]
+
 [tool.hatch.build.targets.wheel]
 packages = ["src/etlrelay"]
 
@@ -53,7 +57,9 @@ line-length = 100
 target-version = "py312"
 
 [tool.ruff.lint]
+preview = true
 select = ["E", "F", "I", "UP", "B"]
+extend-safe-fixes = ["E402"]
 
 [tool.pyright]
 include = ["src", "tests"]
@@ -76,3 +82,6 @@ fail_under = 90.1
 precision = 1
 show_missing = true
 skip_covered = true
+
+[tool.uv]
+default-groups = "all"

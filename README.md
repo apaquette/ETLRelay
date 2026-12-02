@@ -20,37 +20,31 @@ This separation allows file sources and sinks to compose storage and format impl
 
 ETLRelay is being developed incrementally, with test-driven development, explicit component contracts, and a focus on keeping the architecture small.
 
-## v1.0.1 — Community Standards and Contribution Guidance
+## v1.1.0 — SQL Batching and PostgreSQL Support
 
-ETLRelay v1.0.1 is a documentation-only patch release that builds on the
-stable foundation established in v1.0.0.
+ETLRelay v1.1.0 adds opt-in incremental SQL result batching and verified
+PostgreSQL input/output support. Existing SQL source behavior remains the
+default when batching is not configured. PostgreSQL is an optional integration
+using Psycopg 3; SQLite remains available without the extra.
 
-This release introduces community contribution guidelines, a Code of Conduct,
-an accessibility statement, and standardized GitHub issue and pull request
-templates.
+The release also strengthens SQL source safety with structural read-only query
+validation and database-level read-only enforcement for SQLite and PostgreSQL.
 
-These additions establish clearer expectations for contributors, improve
-issue reporting, and provide a foundation for community participation as
-ETLRelay continues to develop.
-
-**No runtime functionality, public Python APIs, CLI behavior, YAML configuration
-schema, or dependencies have changed from v1.0.0.**
-
-See [Getting Started](https://apaquette.github.io/ETLRelay/1.0.1/getting-started/),
-the [compatibility policy](https://apaquette.github.io/ETLRelay/1.0.1/compatibility/),
-and the [v1.0.1 release notes](https://apaquette.github.io/ETLRelay/1.0.1/development/release-notes-v1.0.1/).
+See [Getting Started](https://apaquette.github.io/ETLRelay/1.1.0/getting-started/),
+the [compatibility policy](https://apaquette.github.io/ETLRelay/1.1.0/compatibility/),
+and the [v1.1.0 release notes](https://apaquette.github.io/ETLRelay/1.1.0/development/release-notes-v1.1.0/).
 
 ## Installation
 
 Install ETLRelay from PyPI:
 
 ```bash
-pip install etlrelay==1.0.1
+pip install etlrelay==1.1.0
 ```
 
 ### Supported Python Versions and Platforms
 
-ETLRelay supports CPython 3.12, 3.13, and 3.14.
+ETLRelay supports CPython 3.12, 3.13, 3.14 and 3.15.
 
 The following configurations are verified in CI:
 
@@ -59,6 +53,7 @@ The following configurations are verified in CI:
 | Ubuntu | 3.12 | Full test suite, quality checks, and installed wheel/sdist smoke tests |
 | Ubuntu | 3.13 | Installed wheel/sdist smoke tests |
 | Ubuntu | 3.14 | Installed wheel/sdist smoke tests |
+| Ubuntu | 3.15 | Installed wheel/sdist smoke tests |
 | macOS | 3.12 | Installed wheel/sdist smoke tests |
 | Windows | 3.12 | Installed wheel/sdist smoke tests |
 
@@ -70,16 +65,13 @@ CLI operation, YAML validation, and a minimal CSV CLI pipeline.
 Other operating-system and Python-version combinations may work but
 are not independently verified by CI.
 
-Python 3.15 is not currently supported because ETLRelay's pinned
-PyArrow major version does not provide Python 3.15 support.
-
 
 ## CLI Quick Start
 
-Install ETLRelay v1.0.0 and inspect the available commands:
+Install ETLRelay v1.1.0 and inspect the available commands:
 
 ```bash
-python -m pip install etlrelay==1.0.0
+python -m pip install etlrelay==1.1.0
 
 etlrelay --help
 etlrelay version
@@ -101,10 +93,10 @@ variables, or execute the pipeline. It does not guarantee that runtime
 filesystem operations, database operations, or data transformations
 will succeed.
 
-See the [CLI Reference](https://apaquette.github.io/ETLRelay/1.0.1/cli-reference/)
+See the [CLI Reference](https://apaquette.github.io/ETLRelay/1.1.0/cli-reference/)
 for command syntax, exit codes, and error-output conventions.
 
-See [Getting Started](https://apaquette.github.io/ETLRelay/1.0.1/getting-started/)
+See [Getting Started](https://apaquette.github.io/ETLRelay/1.1.0/getting-started/)
 for a complete local CSV example.
 
 
@@ -131,11 +123,11 @@ Operational logs report pipeline progress, component activity, and resource
 lifecycle events without routinely exposing record contents, SQL parameters,
 or database credentials.
 
-See the [Logging documentation](https://apaquette.github.io/ETLRelay/1.0.1/logging/) for supported levels, examples, Python integration, and security limitations.
+See the [Logging documentation](https://apaquette.github.io/ETLRelay/1.1.0/logging/) for supported levels, examples, Python integration, and security limitations.
 
 ## Documentation
 
-Read the [v1.0.1 documentation](https://apaquette.github.io/ETLRelay/1.0.1/)
+Read the [v1.1.0 documentation](https://apaquette.github.io/ETLRelay/1.1.0/)
 for installation instructions, configuration, public API contracts,
 architecture, security considerations, and examples.
 
@@ -146,25 +138,28 @@ For the changes introduced in each release, see the
 
 ## Project Status
 
-**Current release: `1.0.1` — Community standards and documentation patch**
+**Current release: `1.1.0` — SQL batching and PostgreSQL support**
 
-ETLRelay v1.0.1 retains the stable functionality and public contracts
-established in v1.0.0.
-
-The supported feature set covers synchronous local CSV/Parquet and SQLite
-pipelines, the three existing processors, YAML schema version `1`, and CLI
-execution. Public Python interfaces and documented behavior follow the
-[compatibility policy](https://apaquette.github.io/ETLRelay/1.0.1/compatibility/).
+ETLRelay v1.1.0 preserves the stable public contracts established in v1.0.0
+while adding opt-in SQL result batching, tested PostgreSQL source/sink support,
+and structural plus database-level read-only enforcement for supported SQL
+sources. YAML schema version `1` and existing defaults remain compatible.
+Public Python interfaces and documented behavior follow the
+[compatibility policy](https://apaquette.github.io/ETLRelay/1.1.0/compatibility/).
 
 The stable release retains the reviewed schema, exception, resource ownership,
 and persistence contracts. Local file writes can be partial; SQL sinks append
 to existing tables using one transaction per nonempty batch. Evaluate the
-[security boundaries](https://apaquette.github.io/ETLRelay/1.0.1/security/) and
+[security boundaries](https://apaquette.github.io/ETLRelay/1.1.0/security/) and
 operational limitations for your deployment.
 
-v1.0.1 introduces no changes to these runtime contracts. Instead, it
-improves contributor documentation, community participation guidelines,
-issue reporting, and accessibility guidance.
+SQL result batching is opt-in through `batch_size`; omitted settings retain
+the original single-batch behavior. PostgreSQL support uses the optional
+Psycopg 3 integration (`etlrelay[postgres]`) and is verified against PostgreSQL
+15–18. The source applies a read-only query policy for SQLite and PostgreSQL.
+The package supports CPython 3.12–3.15; the complete test suite runs on 3.12,
+while the installed wheel and source distribution are smoke-tested across the
+published compatibility matrix.
 
 Future features and integrations will be evaluated through a separate
 post-v1.0 roadmap based on concrete end-user workflows and maintenance cost.
@@ -211,7 +206,7 @@ The v1.0 feature boundary is complete. Maintenance preserves documented behavior
 
 S3, HDFS, additional formats and processors, dynamic plugin loading, scheduling, retries, and distributed execution are deferred. Future consideration does not promise implementation or a release date.
 
-See the [v1.0 Feature Scope and Support Policy](https://apaquette.github.io/ETLRelay/1.0.1/development/v1-scope/) for the feature inventory, exact support matrix, operational boundaries, and required readiness work.
+See the [v1.0 Feature Scope and Support Policy](https://apaquette.github.io/ETLRelay/1.1.0/development/v1-scope/) for the feature inventory, exact support matrix, operational boundaries, and required readiness work.
 
 
 ## Operational Contracts
@@ -240,9 +235,9 @@ exceptions or application logging.
 
 For details, see:
 
-- [Security](https://apaquette.github.io/ETLRelay/1.0.1/security/)
-- [Logging](https://apaquette.github.io/ETLRelay/1.0.1/logging/)
-- [Pipeline Architecture](https://apaquette.github.io/ETLRelay/1.0.1/architecture/pipeline/)
+- [Security](https://apaquette.github.io/ETLRelay/1.1.0/security/)
+- [Logging](https://apaquette.github.io/ETLRelay/1.1.0/logging/)
+- [Pipeline Architecture](https://apaquette.github.io/ETLRelay/1.1.0/architecture/pipeline/)
 
 
 ## Architecture
@@ -320,7 +315,7 @@ For file-based pipelines, the current implementation supports the local filesyst
 
 ### SQL Sources and Sinks
 
-`SqlSource` and `SqlSink` implement the core source/sink contracts using SQLAlchemy. They are separate from file storage and file-format readers/writers. Query values can be supplied as bound parameters; the sink appends to an existing table using one transaction per non-empty batch. The caller owns the SQLAlchemy engine. SQLite is the reference integration-test backend; see [SQL source and sink](https://apaquette.github.io/ETLRelay/1.0.1/architecture/sql_source_and_sink/) for identifier handling, empty-data behavior, transaction boundaries, and limitations.
+`SqlSource` and `SqlSink` implement the core source/sink contracts using SQLAlchemy. They are separate from file storage and file-format readers/writers. Query values can be supplied as bound parameters; the sink appends to an existing table using one transaction per non-empty batch. The caller owns the SQLAlchemy engine. SQLite remains the self-contained reference integration-test backend. PostgreSQL source and sink integration is supported with Psycopg 3 against PostgreSQL 15–18 through the optional `postgres` extra. SQLite remains the self-contained reference backend. See [SQL source and sink](docs/architecture/sql_source_and_sink.md) for the driver, installation, tested data types, identifier handling, transactions, and limitations.
 
 ### Declarative YAML Configuration
 
@@ -330,7 +325,7 @@ The configuration lifecycle is `ConfigLoader` → `ConfigValidator` → `Pipelin
 
 For SQL configuration, YAML stores an environment-variable name such as `ETLRELAY_SOURCE_DATABASE_URL`, not the resolved connection URL. Missing/empty variables fail before component factories or source/sink I/O. The `PipelineBuilder` owns the lifecycle of engines created by the catalog's shared `SqlEngineFactory`; callers close the builder after execution. Direct Python `SqlSource`/`SqlSink` engine ownership remains unchanged.
 
-See the [YAML Configuration reference](https://apaquette.github.io/ETLRelay/1.0.1/configuration/) for the versioned schema, examples, supported combinations, and validation errors.
+See the [YAML Configuration reference](https://apaquette.github.io/ETLRelay/1.1.0/configuration/) for the versioned schema, examples, supported combinations, and validation errors.
 
 ### Common Data Representation
 
@@ -387,13 +382,13 @@ nix develop
 The Nix development shell provides:
 
 - Python 3.12 as the default development interpreter.
-- Python 3.13 and 3.14 for compatibility verification.
+- Python 3.13, 3.14, and 3.15 for compatibility verification.
 - uv for Python dependency and environment management.
 - Node.js for Pyright.
 - Ruff, Pyright, Git, and other configured development tools.
 
 The repository's `.python-version` file selects Python 3.12 by default.
-The supported package range is CPython 3.12–3.14.
+The supported package range is CPython 3.12–3.15.
 
 The development shell uses Nix-provided executables while uv manages
 the project's Python dependencies. CI independently verifies built

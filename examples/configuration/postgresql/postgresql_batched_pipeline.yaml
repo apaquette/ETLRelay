@@ -1,0 +1,33 @@
+version: 1
+source:
+  type: sql
+  connection_url_env: ETLRELAY_SOURCE_DATABASE_URL
+  query: >-
+    SELECT id, amount, state
+    FROM etlrelay_source_records
+    WHERE state = :state
+    ORDER BY id
+  parameters:
+    state: ready
+  batch_size: 500
+  schema:
+    fields:
+      - name: id
+        type: int64
+        nullable: false
+      - name: amount
+        type: int64
+        nullable: false
+      - name: state
+        type: string
+        nullable: false
+processors:
+  - type: select_columns
+    columns: [id, amount]
+  - type: rename_columns
+    mapping:
+      id: record_id
+sink:
+  type: sql
+  connection_url_env: ETLRELAY_SINK_DATABASE_URL
+  table_name: etlrelay_target_records

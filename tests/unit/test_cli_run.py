@@ -8,6 +8,7 @@ from unittest.mock import Mock
 import pyarrow as pa
 import pytest
 import yaml
+from sqlalchemy.dialects import sqlite
 from sqlalchemy.engine import Engine
 from sqlalchemy.exc import OperationalError
 from typer.testing import CliRunner
@@ -33,6 +34,7 @@ def test_sql_connection_failure_is_safe_and_closes_builder(
     secret_url = "postgresql://user:SECRET_PASSWORD@host/database"
     failure = OperationalError(None, None, OSError(f"Connection refused: {secret_url}"))
     engine = Mock(spec=Engine)
+    engine.dialect = sqlite.dialect()
     if stage == "source":
         engine.connect.side_effect = failure
         source = SqlSource(engine, "SELECT id FROM records")

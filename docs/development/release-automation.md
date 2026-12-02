@@ -98,6 +98,7 @@ is never installed as a substitute.
 |---|---|
 | Ubuntu | 3.13 |
 | Ubuntu | 3.14 |
+| Ubuntu | 3.15 |
 | macOS | 3.12 |
 | Windows | 3.12 |
 
@@ -322,3 +323,46 @@ After publication, independently confirm:
 
 Do not mark publication complete solely because a local build or
 TestPyPI verification succeeded.
+
+
+## v1.1.0 SQL batching and PostgreSQL release preparation
+
+The v1.1.0 release adds optional SQL source batching, verified PostgreSQL
+source/sink support, and a structural read-only policy for supported SQL
+sources. Preserve the existing release workflow; do not introduce a second
+publication path.
+
+Before promotion:
+
+1. Confirm pyproject.toml and uv.lock identify 1.1.0.
+2. Confirm requires-python is >=3.12,<3.16; CPython 3.12 remains the default
+   development interpreter.
+3. Review SQL batching defaults, empty results, explicit-schema behavior for
+   initially null columns, iterator cleanup, and driver-buffering limits.
+4. Install PostgreSQL support through etlrelay[postgres]; the verified
+   integration uses Psycopg 3 and PostgreSQL 15–18.
+5. Run the PostgreSQL YAML example with environment-injected
+   ETLRELAY_SOURCE_DATABASE_URL and ETLRELAY_SINK_DATABASE_URL. Both source
+   and destination tables must already exist. Do not commit credentials.
+6. Run uv run mkdocs build --strict, the full quality checks, wheel/sdist
+   build and metadata checks, and installed artifact compatibility tests.
+7. Review PostgreSQL service and artifact compatibility jobs on the final
+   release candidate, not only an earlier implementation commit.
+8. Complete RELEASE_CHECKS.md and retain the v1.0.0 checklist as historical
+   evidence.
+
+CPython 3.15 support is based on the declared package range and successful
+installed wheel/source-distribution smoke testing on Ubuntu/Python 3.15. The
+full test suite runs on the Ubuntu/Python 3.12 quality job; do not describe the
+matrix smoke test as a full test-suite run on every target.
+
+SQL batching is not a general bounded-memory guarantee. SQLite uses incremental
+fetching through its dialect; PostgreSQL uses a Psycopg 3 server-side cursor
+when SQLAlchemy streaming is enabled. Driver and database execution may still
+require additional memory. Use the findings in
+https://github.com/apaquette/ETLRelay/issues/168 and the SQL source and sink
+reference at ../architecture/sql_source_and_sink.md.
+
+The v1.1.0 release notes are maintained in release-notes-v1.1.0.md. Do not
+claim publication until the production workflow has successfully completed
+its PyPI, GitHub Release, and documentation deployment steps.

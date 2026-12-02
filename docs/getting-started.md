@@ -1,12 +1,13 @@
 # Getting Started
 
-This guide covers ETLRelay v1.0.0. Applications upgrading from v0.9.0 need
-no Python or YAML changes. For older versions, see the
+This guide covers ETLRelay v1.1.0. Applications upgrading from v1.0.1 need
+no Python or YAML migration unless they choose to enable the new SQL batching
+option or PostgreSQL integration. For older versions, see the
 [v0.9.0 migration guide](development/migration-v0.9.0.md).
 
 ## Install in a clean environment
 
-Use CPython 3.12, 3.13, or 3.14. Create and activate a virtual environment:
+Use CPython 3.12, 3.13, 3.14, or 3.15. Create and activate a virtual environment:
 
 ```bash
 python -m venv .venv
@@ -18,17 +19,17 @@ On Linux/macOS, run `source .venv/bin/activate`. On Windows PowerShell, run
 Install the release and inspect its commands:
 
 ```bash
-python -m pip install etlrelay==1.0.0
+python -m pip install etlrelay==1.1.0
 etlrelay --help
 etlrelay version
 ```
 
-`etlrelay version` reports `etlrelay 1.0.0`. To verify a local release build
+`etlrelay version` reports `etlrelay 1.1.0`. To verify a local release build
 before publication, run `uv build` in the checkout and install its archive in
 the clean environment instead:
 
 ```bash
-python -m pip install /absolute/path/to/ETLRelay/dist/etlrelay-1.0.0-py3-none-any.whl
+python -m pip install /absolute/path/to/ETLRelay/dist/etlrelay-1.1.0-py3-none-any.whl
 ```
 
 ## Run a self-contained CSV pipeline
@@ -133,7 +134,7 @@ batch. Neither path provides pipeline-wide rollback.
 
 ## Run the repository examples
 
-Obtain the `examples/` directory from the `v1.0.0` release tag.
+Obtain the `examples/` directory from the `v1.1.0` release tag.
 A published package should instead use examples from its matching release tag.
 Examples are repository files, not a guaranteed wheel payload.
 
@@ -151,7 +152,7 @@ etlrelay run examples/configuration/csv_to_csv.yaml
 
 The preparation script recreates demonstration tables. It is for disposable demo
 resources, not an application migration tool. See the
-[YAML examples instructions](https://github.com/apaquette/ETLRelay/tree/v1.0.1/examples/configuration)
+[YAML examples instructions](https://github.com/apaquette/ETLRelay/tree/v1.1.0/examples/configuration)
 for all nine configurations, SQL environment setup, expected results, and reset
 behavior.
 
@@ -159,6 +160,42 @@ The SQL examples use local SQLite URLs without credentials. Real SQL components
 reference environment-variable names, not literal URLs in YAML. The destination
 table must already exist. Missing or empty variables fail during `run` build
 preflight; `validate` does not resolve them.
+
+## Run a PostgreSQL pipeline
+
+Create the source and destination tables in disposable databases using
+[postgresql_setup.sql](https://github.com/apaquette/ETLRelay/blob/v1.1.0/examples/configuration/postgresql/setup.sql).
+Install the optional PostgreSQL integration:
+
+~~~bash
+python -m pip install 'etlrelay[postgres]==1.1.0'
+~~~
+
+The optional extra installs Psycopg 3. Set connection URLs in the process
+environment; keep real credentials out of YAML and source control. The
+following values are illustrative placeholders:
+
+~~~bash
+export ETLRELAY_SOURCE_DATABASE_URL='postgresql+psycopg://user:password@localhost:5432/source_db'
+export ETLRELAY_SINK_DATABASE_URL='postgresql+psycopg://user:password@localhost:5432/target_db'
+~~~
+
+The repository includes a Python PostgreSQL pipeline at
+[examples/postgresql_pipeline.py](https://github.com/apaquette/ETLRelay/blob/v1.1.0/examples/postgresql_pipeline.py) and a
+[YAML pipeline with SQL batching](https://github.com/apaquette/ETLRelay/blob/v1.1.0/examples/configuration/postgresql/postgresql_batched_pipeline.yaml).
+The source query yields up to 500 rows per ETLRelay batch; the destination
+table must already exist and accept the output columns.
+
+From the repository root, run:
+
+~~~bash
+etlrelay validate examples/configuration/postgresql/postgresql_batched_pipeline.yaml
+etlrelay run examples/configuration/postgresql/postgresql_batched_pipeline.yaml
+~~~
+
+validate checks YAML structure and component settings. It does not resolve
+connection variables or connect to PostgreSQL. run preflights the variables,
+constructs the SQL components, and executes the pipeline.
 
 ## Troubleshoot the first run
 

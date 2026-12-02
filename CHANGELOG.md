@@ -4,7 +4,49 @@ Notable changes to ETLRelay are documented here.
 
 This project follows the principles of [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/).
 
-## [1.0.1] - Unreleased
+## [1.1.0] - 2026-12-01
+
+### Added
+
+- Add opt-in SQL result batching through the batch_size option, preserving the
+  existing single-batch default when the option is omitted.
+- Preserve a canonical Arrow schema across SQL result batches, including
+  null-only later batches; allow an explicit schema for columns that are null
+  in the first batch.
+- Add verified PostgreSQL source and sink support using the optional
+  postgres extra and synchronous Psycopg 3 driver (postgresql+psycopg).
+- Verify PostgreSQL integration against server versions 15, 16, 17, and 18,
+  including representative scalar, decimal, temporal, nullable, and identifier
+  cases.
+- Declare CPython 3.15 support after built wheel and source-distribution
+  compatibility smoke tests were added to CI.
+- Validate SQL source queries as single read-only SELECT/set-operation
+  statements and add database-level read-only enforcement for SQLite and
+  PostgreSQL.
+
+### Changed
+
+- Extend SqlSource to accept SQLAlchemy Core Select expressions in direct
+  Python use; YAML configuration continues to accept SQL text.
+- SQL batching retains cursor/result resources during iteration and releases
+  them on exhaustion, failure, or generator closure. Consumers that stop early
+  should explicitly close the returned iterator.
+- Keep PostgreSQL optional; SQLite users do not need to install a PostgreSQL
+  driver. YAML schema version 1 and existing SQL behavior without batch_size
+  remain compatible.
+
+### Compatibility
+
+- Support CPython >=3.12,<3.16; CPython 3.12 remains the default development
+  interpreter.
+- Install PostgreSQL support with etlrelay[postgres]. The verified driver is
+  Psycopg 3; Psycopg 2 and other drivers are outside the tested support scope.
+- No migration is required for existing v1.0.1 Python or YAML pipelines.
+- SqlSource is read-only by design. Applications that previously relied on
+  the source component to execute statements with side effects must move that
+  work to an explicit database/application operation.
+
+## [1.0.1] - 2026-10-22
 
 ### Added
 

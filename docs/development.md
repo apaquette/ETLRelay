@@ -6,7 +6,7 @@ Pyright for static typing, MkDocs for documentation, GitHub Actions for CI,
 and PyPI for distribution.
 
 Python 3.12 is the default development interpreter. ETLRelay supports
-CPython 3.12, 3.13, and 3.14.
+CPython 3.12, 3.13, 3.14, and 3.15.
 
 Contributors should review the
 [Contribution Guidelines](https://github.com/apaquette/ETLRelay/blob/main/CONTRIBUTING.md)
@@ -21,7 +21,7 @@ Enter the Nix development shell:
 nix develop
 ```
 
-The shell provides Python 3.12, 3.13, and 3.14, along with the configured development tooling. Node.js is provided for Pyright.
+The shell provides Python 3.12, 3.13, 3.14, and 3.15, along with the configured development tooling. Node.js is provided for Pyright.
 
 The repository's `.python-version` selects Python 3.12 by default.
 
@@ -143,6 +143,14 @@ The primary CI job runs on Ubuntu with Python 3.12 and checks:
 - Distribution metadata and package contents.
 - Installed CLI behavior and a complete local CSV pipeline.
 - Selected CLI failure codes and sensitive-data disclosure regressions.
+
+A separate `postgresql-integration` job runs the SQL integration tests
+against PostgreSQL 15, 16, 17, and 18 using GitHub Actions service containers.
+It installs the optional `postgres` extra and sets
+`ETLRELAY_TEST_POSTGRES_URL`. The `pytest -k postgresql` selection runs the
+PostgreSQL variants of shared SQL tests, the PostgreSQL-specific source and
+sink tests, and the SQL round-trip test. The job fails if the PostgreSQL
+integration tests fail or the database URL is not configured.
 
 The compatibility matrix verifies the same built wheel and source distribution in these additional configurations:
 
